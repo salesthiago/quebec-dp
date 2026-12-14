@@ -1,0 +1,39 @@
+import { Routes } from '@angular/router';
+
+import { anonimoGuard, authGuard, permissaoGuard } from './core/auth.guard';
+
+export const routes: Routes = [
+  {
+    path: 'login',
+    canActivate: [anonimoGuard],
+    loadComponent: () => import('./pages/login/login').then((m) => m.Login),
+  },
+  {
+    path: '',
+    canActivate: [authGuard],
+    canActivateChild: [authGuard],
+    loadComponent: () => import('./layout/shell').then((m) => m.Shell),
+    children: [
+      {
+        path: '',
+        loadComponent: () => import('./pages/inicio/inicio').then((m) => m.Inicio),
+      },
+      {
+        path: 'trocar-senha',
+        loadComponent: () => import('./pages/trocar-senha/trocar-senha').then((m) => m.TrocarSenha),
+      },
+      {
+        path: 'funcionarios',
+        canActivate: [permissaoGuard('FUNC_VER')],
+        loadComponent: () =>
+          import('./pages/funcionarios/funcionarios').then((m) => m.Funcionarios),
+      },
+      {
+        path: 'usuarios',
+        canActivate: [permissaoGuard('ADM_USUARIOS')],
+        loadComponent: () => import('./pages/usuarios/usuarios').then((m) => m.Usuarios),
+      },
+    ],
+  },
+  { path: '**', redirectTo: '' },
+];

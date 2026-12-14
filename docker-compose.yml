@@ -1,0 +1,15 @@
+# Banco local do portal para desenvolvimento: docker compose up -d
+# DATABASE_URL=postgres://portal:portal@localhost:5433/portal
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: portal
+      POSTGRES_PASSWORD: portal
+      POSTGRES_DB: portal
+    ports:
+      - '5433:5432'
+    volumes:
+      - portal-db:/var/lib/postgresql/data
+volumes:
+  portal-db:

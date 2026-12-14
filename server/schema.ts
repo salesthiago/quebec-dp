@@ -1,0 +1,44 @@
+/**
+ * Banco do Portal Quebec (PostgreSQL). Os usuários do portal ficam aqui, fora do Protheus.
+ * O backend aplica este script sozinho na primeira chamada (tudo é IF NOT EXISTS).
+ */
+export const SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS portal_usuario (
+  login          VARCHAR(25)  PRIMARY KEY,
+  nome           VARCHAR(60)  NOT NULL,
+  email          VARCHAR(80)  NOT NULL DEFAULT '',
+  perfil         VARCHAR(10)  NOT NULL,
+  todas_filiais  BOOLEAN      NOT NULL DEFAULT FALSE,
+  filiais        TEXT[]       NOT NULL DEFAULT '{}',
+  senha_hash     TEXT         NOT NULL,
+  ativo          BOOLEAN      NOT NULL DEFAULT TRUE,
+  trocar_senha   BOOLEAN      NOT NULL DEFAULT TRUE,
+  tentativas     SMALLINT     NOT NULL DEFAULT 0,
+  ultimo_acesso  TIMESTAMPTZ,
+  criado_em      TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+  criado_por     VARCHAR(25)  NOT NULL DEFAULT ''
+);
+
+-- Só o SHA-256 do token fica gravado: quem lê a tabela não consegue usar as sessões.
+CREATE TABLE IF NOT EXISTS portal_sessao (
+  token_hash  CHAR(64)     PRIMARY KEY,
+  login       VARCHAR(25)  NOT NULL REFERENCES portal_usuario (login) ON DELETE CASCADE,
+  expira_em   TIMESTAMPTZ  NOT NULL,
+  ip          VARCHAR(45)  NOT NULL DEFAULT '',
+  criado_em   TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS portal_sessao_login ON portal_sessao (login);
+
+-- Auditoria do portal (login, senha, cadastro de usuários).
+-- As ações sobre documentos e funcionários são gravadas no Protheus (ZDL).
+CREATE TABLE IF NOT EXISTS portal_auditoria (
+  id       BIGSERIAL    PRIMARY KEY,
+  data     TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+  usuario  VARCHAR(25)  NOT NULL,
+  acao     VARCHAR(20)  NOT NULL,
+  alvo     VARCHAR(25)  NOT NULL DEFAULT '',
+  ip       VARCHAR(45)  NOT NULL DEFAULT '',
+  detalhe  TEXT         NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS portal_auditoria_data ON portal_auditoria (data);
+`;

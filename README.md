@@ -1,0 +1,88 @@
+# Portal Quebec — front-end e backend
+
+Angular 22 com PO UI 22 no front, e um backend em Node (TypeScript) com o banco do portal em PostgreSQL.
+
+```
+Navegador ──(X-Portal-Token)──▶ backend do portal ──(Basic usuário técnico + tenantId + X-Portal-User)──▶ REST Protheus (PortalDP)
+                                      │
+                                      └── PostgreSQL do portal: usuários, senhas, sessões, auditoria
+```
+
+- **Os usuários do portal não existem no Protheus.** O cadastro, o login, os perfis e as filiais de cada usuário ficam no banco do portal.
+- O Protheus só recebe as chamadas do DP (funcionários, tipos de documento, upload e filiais), sempre com o usuário técnico, no mesmo modelo do `APIAterro`.
+- O backend confere a sessão, o perfil e as filiais antes de repassar a chamada ao Protheus. O login do usuário vai no header `X-Portal-User`, só para a auditoria (ZDL/ZDP).
+
+## Estrutura
+
+| Pasta | O que é |
+|---|---|
+| `src/` | Angular (telas) |
+| `server/app.ts` | Backend: rotas, login, usuários e repasse ao Protheus |
+| `server/perfis.ts` | Perfis e permissões (ADM e DP). Para criar um perfil, inclua uma linha ali |
+| `server/schema.ts` | Tabelas do banco. São criadas sozinhas na primeira chamada |
+| `server/protheus.ts` | Chamada ao REST do Protheus com o usuário técnico |
+| `server/dev.ts` | Servidor local do backend (`npm run api`) |
+| `server/criar-admin.ts` | Cria o primeiro administrador (`npm run criar-admin`) |
+| `api/portal.ts` | Entrada do backend na Vercel |
+
+## Rotas do backend (`/api/v1/...`)
+
+| Método | Rota | Quem pode | Vai ao Protheus? |
+|---|---|---|---|
+| POST | `auth/login` | todos | não |
+| POST | `auth/logout` | logado | não |
+| GET | `auth/me` | logado | não |
+| POST | `auth/senha` | logado | não |
+| GET | `perfis` | `ADM_USUARIOS` | não |
+| GET / POST / PUT | `usuarios` | `ADM_USUARIOS` | não |
+| GET | `filiais` | logado | sim; o backend filtra as filiais do usuário |
+| GET | `funcionarios` | `FUNC_VER` | sim; o backend restringe o filtro `filial` |
+| GET | `tiposDocumento` | logado | sim |
+| POST | `documentos` | `DOC_ANEXAR` | sim; o backend confere a filial do corpo |
+
+Regras de segurança:
+- a senha é guardada com hash scrypt e precisa ter 8 caracteres ou mais, com letras e números;
+- o token vale 8 horas, e no banco fica só o SHA-256 dele;
+- 5 senhas erradas seguidas bloqueiam o usuário até um administrador desbloquear;
+- a senha criada pelo administrador é provisória, e a troca é obrigatória no primeiro acesso;
+- inativar ou resetar a senha derruba as sessões abertas do usuário;
+- o administrador não consegue inativar a si mesmo nem tirar o próprio perfil de administrador.
+
+A tabela `portal_auditoria` registra os logins, as trocas de senha e as mudanças no cadastro de usuários.
+
+## Telas
+
+| Rota | Quem vê |
+|---|---|
+| `/login`, `/trocar-senha` | todos / logado |
+| `/` (início) | logado |
+| `/funcionarios` | `FUNC_VER` |
+| `/usuarios` (cadastro de usuários) | `ADM_USUARIOS` |
+
+O menu esconde o que o perfil não pode acessar, mas quem barra de verdade é o backend.
+Para incluir um módulo novo, a rota vai em `src/app/app.routes.ts` (com `permissaoGuard`), o item de menu em `src/app/layout/shell.ts`, e a rota do backend em `server/app.ts`.
+
+## Rodar local
+
+```bash
+cp .env.example .env.local     # preencher o Protheus (usuário técnico)
+docker compose up -d           # PostgreSQL local na porta 5433
+npm install
+npm run criar-admin            # mostra a senha provisória do "admin"
+npm run api                    # backend em http://localhost:3001 (deixe rodando)
+npm start                      # em outro terminal: http://localhost:4200
+```
+
+## Subir na Vercel
+
+1. Crie o projeto a partir do repositório. Se for este monorepo, use **Root Directory = `Portal Quebec/frontend`**. O `vercel.json` já define o build, a saída, o rewrite `/api/v1/*` → `api/portal.ts` e o fallback do SPA.
+2. Crie o banco: na Vercel, **Storage → Marketplace → Neon (Postgres)**, ligado ao projeto. Isso cria a variável `DATABASE_URL`.
+3. Em **Settings → Environment Variables**, cadastre `PROTHEUS_REST_URL`, `PROTHEUS_USER`, `PROTHEUS_PASSWORD` e `PROTHEUS_TENANT`.
+4. Faça o deploy.
+5. Crie o primeiro administrador no banco da Vercel. Pela sua máquina, ponha o `DATABASE_URL` do Neon no `.env.local` e rode `npm run criar-admin`.
+6. Entre com `admin` e a senha provisória. O portal pede a troca de senha. Depois, cadastre os usuários em **Usuários do portal**.
+
+### Atenção no teste na Vercel
+- A chamada Vercel → Protheus é **HTTP puro**: a senha do usuário técnico e os dados do DP trafegam sem criptografia até a AWS. Use o ambiente de teste do Protheus.
+- A Vercel sai por IPs variáveis, então a porta 8086 precisa continuar aberta para a internet.
+- O corpo de uma requisição a uma função da Vercel vai até **4,5 MB**: o upload de documentos acima de ~3 MB não passa. Não afeta o login nem o cadastro.

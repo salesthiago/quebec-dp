@@ -1,0 +1,527 @@
+/**
+ * Backend do Portal Quebec. Uma única entrada, `tratar(request)`, usada:
+ *  - na Vercel, pela função api/portal.ts (rewrite /api/v1/* no vercel.json);
+ *  - local, pelo server/dev.ts.
+ *
+ * Usuários, senhas, sessões e perfis ficam no banco do portal (PostgreSQL).
+ * O Protheus só recebe as chamadas do DP, com o usuário técnico (modelo APIAterro).
+ */
+import { sql } from './db';
+import { Permissao, PERFIS, perfil, temPermissao } from './perfis';
+import { ProtheusIndisponivel, RespostaProtheus, chamarProtheus } from './protheus';
+import {
+  conferirSenha,
+  hashParaLoginInexistente,
+  hashSenha,
+  novoToken,
+  sha256,
+  validarSenha,
+} from './senha';
+
+const MAX_TENTATIVAS = 5;
+const HORAS_SESSAO = 8;
+const MAX_CORPO = 15 * 1024 * 1024; // upload de até 10 MB em Base64
+const LOGIN_VALIDO = /^[a-z0-9._-]{3,25}$/;
+const FILIAL_VALIDA = /^[A-Za-z0-9]{1,12}$/;
+
+interface UsuarioDb {
+  login: string;
+  nome: string;
+  email: string;
+  perfil: string;
+  todas_filiais: boolean;
+  filiais: string[];
+  senha_hash: string;
+  ativo: boolean;
+  trocar_senha: boolean;
+  tentativas: number;
+  ultimo_acesso: Date | null;
+}
+
+interface Contexto {
+  request: Request;
+  url: URL;
+  ip: string;
+}
+
+class ErroHttp extends Error {
+  constructor(
+    readonly status: number,
+    mensagem: string,
+  ) {
+    super(mensagem);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Entrada
+// ---------------------------------------------------------------------------
+
+export async function tratar(request: Request): Promise<Response> {
+  const url = new URL(request.url);
+  const rota = (url.searchParams.get('rota') ?? url.pathname.replace(/^\/api\/v1\/?/, '')).replace(
+    /\/+$/,
+    '',
+  );
+  url.searchParams.delete('rota');
+  const ctx: Contexto = { request, url, ip: ipDe(request) };
+
+  try {
+    switch (`${request.method} ${rota}`) {
+      case 'POST auth/login':
+        return await login(ctx);
+      case 'POST auth/logout':
+        return await logout(ctx);
+      case 'GET auth/me':
+        return json(200, publico(await sessao(ctx, true)));
+      case 'POST auth/senha':
+        return await trocarSenha(ctx);
+
+      case 'GET perfis':
+        await sessao(ctx, false, 'ADM_USUARIOS');
+        return json(200, { items: PERFIS, hasNext: false });
+      case 'GET usuarios':
+        return await listarUsuarios(ctx);
+      case 'POST usuarios':
+        return await incluirUsuario(ctx);
+      case 'PUT usuarios':
+        return await alterarUsuario(ctx);
+
+      case 'GET filiais':
+        return await filiais(ctx);
+      case 'GET funcionarios':
+        return await funcionarios(ctx);
+      case 'GET tiposDocumento':
+        return await tiposDocumento(ctx);
+      case 'POST documentos':
+        return await incluirDocumento(ctx);
+    }
+    return falha(404, 'Rota não encontrada');
+  } catch (e) {
+    if (e instanceof ErroHttp || e instanceof ProtheusIndisponivel) {
+      return falha(e.status, e.message);
+    }
+    console.error('[portal] erro em', request.method, rota, e);
+    return falha(500, 'Erro interno do portal');
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Autenticação
+// ---------------------------------------------------------------------------
+
+async function login(ctx: Contexto): Promise<Response> {
+  const corpo = await lerJson(ctx.request);
+  const login = texto(corpo['login']).toLowerCase();
+  const senha = typeof corpo['senha'] === 'string' ? corpo['senha'] : '';
+  if (!login || !senha) throw new ErroHttp(400, 'Informe login e senha');
+
+  const [u] = await sql<UsuarioDb>('SELECT * FROM portal_usuario WHERE login = $1', [login]);
+  const invalido = 'Login ou senha inválidos';
+
+  if (!u) {
+    await conferirSenha(senha, await hashParaLoginInexistente()); // mesmo tempo de resposta
+    await auditar(login.slice(0, 25), 'LOGIN_ERRO', '', ctx.ip, 'login inexistente');
+    throw new ErroHttp(401, invalido);
+  }
+  if (!u.ativo) {
+    await auditar(u.login, 'LOGIN_ERRO', '', ctx.ip, 'usuário inativo');
+    throw new ErroHttp(401, 'Usuário inativo. Procure o administrador do portal');
+  }
+  if (u.tentativas >= MAX_TENTATIVAS) {
+    await auditar(u.login, 'LOGIN_ERRO', '', ctx.ip, 'usuário bloqueado');
+    throw new ErroHttp(
+      401,
+      'Usuário bloqueado por excesso de tentativas. Procure o administrador do portal',
+    );
+  }
+  if (!(await conferirSenha(senha, u.senha_hash))) {
+    const [r] = await sql<{ tentativas: number }>(
+      'UPDATE portal_usuario SET tentativas = tentativas + 1 WHERE login = $1 RETURNING tentativas',
+      [u.login],
+    );
+    await auditar(u.login, 'LOGIN_ERRO', '', ctx.ip, `senha incorreta (${r.tentativas})`);
+    throw new ErroHttp(
+      401,
+      r.tentativas >= MAX_TENTATIVAS
+        ? 'Senha incorreta. O usuário foi bloqueado; procure o administrador do portal'
+        : invalido,
+    );
+  }
+
+  const token = novoToken();
+  const [{ expira_em }] = await sql<{ expira_em: Date }>(
+    `INSERT INTO portal_sessao (token_hash, login, expira_em, ip)
+     VALUES ($1, $2, NOW() + make_interval(hours => $3), $4) RETURNING expira_em`,
+    [sha256(token), u.login, HORAS_SESSAO, ctx.ip],
+  );
+  const [atual] = await sql<UsuarioDb>(
+    'UPDATE portal_usuario SET tentativas = 0, ultimo_acesso = NOW() WHERE login = $1 RETURNING *',
+    [u.login],
+  );
+  // limpeza das sessões vencidas desse usuário
+  await sql('DELETE FROM portal_sessao WHERE login = $1 AND expira_em < NOW()', [u.login]);
+  await auditar(u.login, 'LOGIN', '', ctx.ip, '');
+
+  return json(200, { token, expiraEm: expira_em.toISOString(), usuario: publico(atual) });
+}
+
+async function logout(ctx: Contexto): Promise<Response> {
+  const token = ctx.request.headers.get('x-portal-token');
+  if (token) {
+    const apagadas = await sql<{ login: string }>(
+      'DELETE FROM portal_sessao WHERE token_hash = $1 RETURNING login',
+      [sha256(token)],
+    );
+    if (apagadas[0]) await auditar(apagadas[0].login, 'LOGOUT', '', ctx.ip, '');
+  }
+  return json(200, { message: 'Sessão encerrada' });
+}
+
+/**
+ * Confere o token (header X-Portal-Token) e devolve o usuário.
+ * permitirTroca: liberado mesmo com a senha provisória pendente (rotas /auth).
+ */
+async function sessao(
+  ctx: Contexto,
+  permitirTroca: boolean,
+  permissao?: Permissao,
+): Promise<UsuarioDb> {
+  const token = ctx.request.headers.get('x-portal-token');
+  if (!token || token.length > 100) throw new ErroHttp(401, 'Faça login no portal');
+
+  const [u] = await sql<UsuarioDb>(
+    `SELECT u.* FROM portal_sessao s JOIN portal_usuario u ON u.login = s.login
+      WHERE s.token_hash = $1 AND s.expira_em > NOW()`,
+    [sha256(token)],
+  );
+  if (!u) throw new ErroHttp(401, 'Sessão expirada ou inválida. Faça login novamente');
+  if (!u.ativo || u.tentativas >= MAX_TENTATIVAS) {
+    throw new ErroHttp(401, 'Usuário inativo ou bloqueado');
+  }
+  if (u.trocar_senha && !permitirTroca) {
+    throw new ErroHttp(403, 'Troque a senha provisória antes de continuar');
+  }
+  if (permissao && !temPermissao(u.perfil, permissao)) {
+    throw new ErroHttp(403, 'Seu perfil não tem permissão para esta operação');
+  }
+  return u;
+}
+
+async function trocarSenha(ctx: Contexto): Promise<Response> {
+  const u = await sessao(ctx, true);
+  const corpo = await lerJson(ctx.request);
+  const atual = typeof corpo['senhaAtual'] === 'string' ? corpo['senhaAtual'] : '';
+  const nova = typeof corpo['novaSenha'] === 'string' ? corpo['novaSenha'] : '';
+
+  if (!(await conferirSenha(atual, u.senha_hash))) throw new ErroHttp(400, 'Senha atual incorreta');
+  const problema = validarSenha(nova, u.login);
+  if (problema) throw new ErroHttp(400, problema);
+  if (nova === atual) throw new ErroHttp(400, 'A nova senha deve ser diferente da atual');
+
+  const [atualizado] = await sql<UsuarioDb>(
+    'UPDATE portal_usuario SET senha_hash = $2, trocar_senha = FALSE WHERE login = $1 RETURNING *',
+    [u.login, await hashSenha(nova)],
+  );
+  // derruba as outras sessões do usuário (fica só a atual)
+  await sql('DELETE FROM portal_sessao WHERE login = $1 AND token_hash <> $2', [
+    u.login,
+    sha256(ctx.request.headers.get('x-portal-token') ?? ''),
+  ]);
+  await auditar(u.login, 'SENHA', u.login, ctx.ip, 'troca da própria senha');
+
+  return json(200, { message: 'Senha alterada com sucesso', usuario: publico(atualizado) });
+}
+
+// ---------------------------------------------------------------------------
+// Usuários do portal (ADM_USUARIOS)
+// ---------------------------------------------------------------------------
+
+async function listarUsuarios(ctx: Contexto): Promise<Response> {
+  await sessao(ctx, false, 'ADM_USUARIOS');
+  const lista = await sql<UsuarioDb>('SELECT * FROM portal_usuario ORDER BY login');
+  return json(200, { items: lista.map(publico), hasNext: false });
+}
+
+async function incluirUsuario(ctx: Contexto): Promise<Response> {
+  const adm = await sessao(ctx, false, 'ADM_USUARIOS');
+  const c = await lerJson(ctx.request);
+
+  const login = texto(c['login']).toLowerCase();
+  const nome = texto(c['nome']);
+  const email = texto(c['email']).toLowerCase();
+  const codPerfil = texto(c['perfil']).toUpperCase();
+  const senha = typeof c['senha'] === 'string' ? c['senha'] : '';
+  const { todas, lista } = lerFiliais(c);
+
+  if (!LOGIN_VALIDO.test(login)) {
+    throw new ErroHttp(
+      400,
+      'Login inválido: use de 3 a 25 caracteres (letras minúsculas, números, ponto, hífen ou sublinhado)',
+    );
+  }
+  validarDados(nome, email, codPerfil);
+  const problemaSenha = validarSenha(senha, login);
+  if (problemaSenha) throw new ErroHttp(400, problemaSenha);
+
+  const inseridos = await sql<UsuarioDb>(
+    `INSERT INTO portal_usuario
+       (login, nome, email, perfil, todas_filiais, filiais, senha_hash, ativo, trocar_senha, criado_por)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, TRUE, $9)
+     ON CONFLICT (login) DO NOTHING
+     RETURNING *`,
+    [
+      login,
+      nome,
+      email,
+      codPerfil,
+      todas,
+      lista,
+      await hashSenha(senha),
+      c['ativo'] !== false,
+      adm.login,
+    ],
+  );
+  if (!inseridos[0]) throw new ErroHttp(409, `Já existe um usuário com o login ${login}`);
+
+  await auditar(
+    adm.login,
+    'USR_INCLUIU',
+    login,
+    ctx.ip,
+    `perfil=${codPerfil} filiais=${todas ? '*' : lista.join(',')}`,
+  );
+  return json(200, publico(inseridos[0]));
+}
+
+async function alterarUsuario(ctx: Contexto): Promise<Response> {
+  const adm = await sessao(ctx, false, 'ADM_USUARIOS');
+  const c = await lerJson(ctx.request);
+  const login = texto(c['login']).toLowerCase();
+
+  const [u] = await sql<UsuarioDb>('SELECT * FROM portal_usuario WHERE login = $1', [login]);
+  if (!u) throw new ErroHttp(404, `Usuário não encontrado: ${login}`);
+
+  const nome = typeof c['nome'] === 'string' ? c['nome'].trim() : u.nome;
+  const email = typeof c['email'] === 'string' ? c['email'].trim().toLowerCase() : u.email;
+  const codPerfil = typeof c['perfil'] === 'string' ? c['perfil'].trim().toUpperCase() : u.perfil;
+  const ativo = typeof c['ativo'] === 'boolean' ? c['ativo'] : u.ativo;
+  const senha = typeof c['senha'] === 'string' ? c['senha'] : '';
+  const mudaFiliais = typeof c['todasFiliais'] === 'boolean' || Array.isArray(c['filiais']);
+  const filiaisNovas = mudaFiliais ? lerFiliais(c) : { todas: u.todas_filiais, lista: u.filiais };
+
+  validarDados(nome, email, codPerfil);
+  if (senha) {
+    const problema = validarSenha(senha, login);
+    if (problema) throw new ErroHttp(400, problema);
+  }
+  // o administrador não pode se trancar fora do portal
+  if (login === adm.login) {
+    if (!ativo) throw new ErroHttp(400, 'Você não pode inativar o seu próprio usuário');
+    if (!temPermissao(codPerfil, 'ADM_USUARIOS')) {
+      throw new ErroHttp(
+        400,
+        'Você não pode tirar do seu próprio usuário o perfil de administrador',
+      );
+    }
+  }
+
+  const desbloquear = c['desbloquear'] === true;
+  const novoHash = senha ? await hashSenha(senha) : null;
+  const [atualizado] = await sql<UsuarioDb>(
+    `UPDATE portal_usuario SET
+       nome = $2, email = $3, perfil = $4, todas_filiais = $5, filiais = $6, ativo = $7,
+       senha_hash   = COALESCE($8, senha_hash),
+       trocar_senha = CASE WHEN $8::text IS NULL THEN trocar_senha ELSE TRUE END,
+       tentativas   = CASE WHEN $8::text IS NOT NULL OR $9 THEN 0 ELSE tentativas END
+     WHERE login = $1 RETURNING *`,
+    [
+      login,
+      nome,
+      email,
+      codPerfil,
+      filiaisNovas.todas,
+      filiaisNovas.lista,
+      ativo,
+      novoHash,
+      desbloquear,
+    ],
+  );
+
+  // inativar ou resetar a senha derruba as sessões abertas
+  if (!ativo || novoHash) {
+    await sql('DELETE FROM portal_sessao WHERE login = $1', [login]);
+  }
+
+  const mudancas = [
+    codPerfil !== u.perfil ? `perfil=${codPerfil}` : '',
+    mudaFiliais ? `filiais=${filiaisNovas.todas ? '*' : filiaisNovas.lista.join(',')}` : '',
+    ativo !== u.ativo ? (ativo ? 'ativou' : 'inativou') : '',
+    novoHash ? 'resetou senha' : '',
+    desbloquear && u.tentativas > 0 ? 'desbloqueou' : '',
+  ].filter(Boolean);
+  await auditar(adm.login, 'USR_ALTEROU', login, ctx.ip, mudancas.join(' '));
+
+  return json(200, publico(atualizado));
+}
+
+function validarDados(nome: string, email: string, codPerfil: string): void {
+  if (!nome) throw new ErroHttp(400, 'Informe o nome');
+  if (nome.length > 60) throw new ErroHttp(400, 'O nome pode ter no máximo 60 caracteres');
+  if (email && (email.length > 80 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
+    throw new ErroHttp(400, 'E-mail inválido');
+  }
+  if (!perfil(codPerfil)) throw new ErroHttp(400, `Perfil inválido: ${codPerfil}`);
+}
+
+function lerFiliais(c: Record<string, unknown>): { todas: boolean; lista: string[] } {
+  if (c['todasFiliais'] === true) return { todas: true, lista: [] };
+  const bruto = Array.isArray(c['filiais']) ? c['filiais'] : [];
+  const lista = [...new Set(bruto.map((f) => String(f).trim()))].filter(Boolean);
+  if (!lista.length) throw new ErroHttp(400, 'Escolha as filiais ou marque acesso a todas');
+  const invalida = lista.find((f) => !FILIAL_VALIDA.test(f));
+  if (invalida) throw new ErroHttp(400, `Filial inválida: ${invalida}`);
+  return { todas: false, lista };
+}
+
+// ---------------------------------------------------------------------------
+// Departamento Pessoal: repassa ao Protheus conferindo perfil e filiais
+// ---------------------------------------------------------------------------
+
+async function filiais(ctx: Contexto): Promise<Response> {
+  const u = await sessao(ctx, false);
+  const r = await chamarProtheus('GET', 'filiais', { usuario: u.login, ip: ctx.ip });
+  if (r.status !== 200 || u.todas_filiais) return repassar(r);
+
+  const dados = JSON.parse(new TextDecoder().decode(r.corpo)) as { items: { codigo: string }[] };
+  const items = dados.items.filter((f) => u.filiais.includes(f.codigo));
+  return json(200, { items, hasNext: false });
+}
+
+async function funcionarios(ctx: Contexto): Promise<Response> {
+  const u = await sessao(ctx, false, 'FUNC_VER');
+  const query = new URLSearchParams(ctx.url.searchParams);
+
+  if (!u.todas_filiais) {
+    const pedidas = (query.get('filial') ?? '')
+      .split(',')
+      .map((f) => f.trim())
+      .filter(Boolean);
+    const liberadas = pedidas.length ? pedidas.filter((f) => u.filiais.includes(f)) : u.filiais;
+    if (!liberadas.length) {
+      return json(200, { items: [], hasNext: false, total: 0, page: 1, pageSize: 0 });
+    }
+    query.set('filial', liberadas.join(','));
+  }
+
+  return repassar(
+    await chamarProtheus('GET', 'funcionarios', { query, usuario: u.login, ip: ctx.ip }),
+  );
+}
+
+async function tiposDocumento(ctx: Contexto): Promise<Response> {
+  const u = await sessao(ctx, false);
+  return repassar(await chamarProtheus('GET', 'tiposDocumento', { usuario: u.login, ip: ctx.ip }));
+}
+
+async function incluirDocumento(ctx: Contexto): Promise<Response> {
+  const u = await sessao(ctx, false, 'DOC_ANEXAR');
+  const bruto = await lerTexto(ctx.request);
+  let filial = '';
+  try {
+    filial = texto((JSON.parse(bruto) as Record<string, unknown>)['filial']);
+  } catch {
+    throw new ErroHttp(400, 'JSON inválido');
+  }
+  if (!u.todas_filiais && !u.filiais.includes(filial)) {
+    throw new ErroHttp(403, `Seu usuário não tem acesso à filial ${filial}`);
+  }
+  return repassar(
+    await chamarProtheus('POST', 'documentos', { corpo: bruto, usuario: u.login, ip: ctx.ip }),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Utilitários
+// ---------------------------------------------------------------------------
+
+/** Usuário como o front recebe (nunca o hash da senha). */
+function publico(u: UsuarioDb) {
+  const p = perfil(u.perfil);
+  return {
+    login: u.login,
+    nome: u.nome,
+    email: u.email,
+    perfil: u.perfil,
+    perfilDescricao: p?.descricao ?? u.perfil,
+    todasFiliais: u.todas_filiais,
+    filiais: u.filiais,
+    ativo: u.ativo,
+    bloqueado: u.tentativas >= MAX_TENTATIVAS,
+    trocarSenha: u.trocar_senha,
+    ultimoAcesso: u.ultimo_acesso ? u.ultimo_acesso.toISOString() : '',
+    permissoes: p?.permissoes ?? [],
+  };
+}
+
+async function auditar(usuario: string, acao: string, alvo: string, ip: string, detalhe: string) {
+  try {
+    await sql(
+      'INSERT INTO portal_auditoria (usuario, acao, alvo, ip, detalhe) VALUES ($1, $2, $3, $4, $5)',
+      [usuario.slice(0, 25), acao, alvo.slice(0, 25), ip.slice(0, 45), detalhe.slice(0, 500)],
+    );
+  } catch (e) {
+    console.error('[portal] falha ao gravar auditoria', e);
+  }
+}
+
+function json(status: number, corpo: unknown): Response {
+  return new Response(JSON.stringify(corpo), {
+    status,
+    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+  });
+}
+
+function falha(status: number, mensagem: string): Response {
+  return json(status, { errorCode: status, errorMessage: mensagem });
+}
+
+/** Devolve a resposta do Protheus como veio (status e corpo), sem os headers dele. */
+function repassar(r: RespostaProtheus): Response {
+  return new Response(r.corpo, {
+    status: r.status,
+    headers: { 'Content-Type': r.contentType, 'Cache-Control': 'no-store' },
+  });
+}
+
+async function lerTexto(request: Request): Promise<string> {
+  const tamanho = Number(request.headers.get('content-length') ?? 0);
+  if (tamanho > MAX_CORPO) throw new ErroHttp(413, 'Requisição grande demais');
+  const corpo = await request.text();
+  if (corpo.length > MAX_CORPO) throw new ErroHttp(413, 'Requisição grande demais');
+  return corpo;
+}
+
+async function lerJson(request: Request): Promise<Record<string, unknown>> {
+  try {
+    const dados: unknown = JSON.parse(await lerTexto(request));
+    if (dados && typeof dados === 'object' && !Array.isArray(dados)) {
+      return dados as Record<string, unknown>;
+    }
+  } catch (e) {
+    if (e instanceof ErroHttp) throw e;
+  }
+  throw new ErroHttp(400, 'JSON inválido');
+}
+
+function texto(v: unknown): string {
+  return typeof v === 'string' ? v.trim() : typeof v === 'number' ? String(v) : '';
+}
+
+function ipDe(request: Request): string {
+  return (
+    request.headers.get('x-real-ip') ??
+    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ??
+    ''
+  );
+}
