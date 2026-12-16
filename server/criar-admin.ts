@@ -5,8 +5,8 @@
  * Usa o DATABASE_URL do .env.local (ou do ambiente). Para criar no banco da
  * Vercel, ponha no .env.local o DATABASE_URL de lá.
  */
-import { fecharBanco, sql } from './db';
-import { hashSenha, senhaProvisoria } from './senha';
+import { fecharBanco, sql } from './db.js';
+import { hashSenha, senhaProvisoria } from './senha.js';
 
 try {
   process.loadEnvFile('.env.local');

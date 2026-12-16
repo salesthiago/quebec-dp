@@ -6,9 +6,9 @@
  * Usuários, senhas, sessões e perfis ficam no banco do portal (PostgreSQL).
  * O Protheus só recebe as chamadas do DP, com o usuário técnico (modelo APIAterro).
  */
-import { sql } from './db';
-import { Permissao, PERFIS, perfil, temPermissao } from './perfis';
-import { ProtheusIndisponivel, RespostaProtheus, chamarProtheus } from './protheus';
+import { sql } from './db.js';
+import { Permissao, PERFIS, perfil, temPermissao } from './perfis.js';
+import { ProtheusIndisponivel, RespostaProtheus, chamarProtheus } from './protheus.js';
 import {
   conferirSenha,
   hashParaLoginInexistente,
@@ -16,7 +16,7 @@ import {
   novoToken,
   sha256,
   validarSenha,
-} from './senha';
+} from './senha.js';
 
 const MAX_TENTATIVAS = 5;
 const HORAS_SESSAO = 8;
@@ -116,7 +116,8 @@ async function login(ctx: Contexto): Promise<Response> {
   const senha = typeof corpo['senha'] === 'string' ? corpo['senha'] : '';
   if (!login || !senha) throw new ErroHttp(400, 'Informe login e senha');
 
-  const [u] = await sql<UsuarioDb>('SELECT * FROM portal_usuario WHERE login = $1', [login]);
+  const achados = await sql<UsuarioDb>('SELECT * FROM portal_usuario WHERE login = $1', [login]);
+  const u: UsuarioDb | undefined = achados[0] ?? (await criarPrimeiroAdmin(login, senha, ctx.ip));
   const invalido = 'Login ou senha inválidos';
 
   if (!u) {
@@ -164,6 +165,37 @@ async function login(ctx: Contexto): Promise<Response> {
   await auditar(u.login, 'LOGIN', '', ctx.ip, '');
 
   return json(200, { token, expiraEm: expira_em.toISOString(), usuario: publico(atual) });
+}
+
+/**
+ * Cria o primeiro administrador sem acesso direto ao banco: com a variável
+ * ADMIN_SENHA_INICIAL definida e NENHUM usuário cadastrado, o login "admin" com
+ * essa senha cria o usuário. A senha é provisória (troca obrigatória). Depois do
+ * primeiro usuário, a variável não tem mais efeito e deve ser apagada.
+ */
+async function criarPrimeiroAdmin(
+  login: string,
+  senha: string,
+  ip: string,
+): Promise<UsuarioDb | undefined> {
+  const inicial = process.env['ADMIN_SENHA_INICIAL'] ?? '';
+  if (login !== 'admin' || !inicial) return undefined;
+  const problema = validarSenha(inicial, login);
+  if (problema) {
+    console.error('[portal] ADMIN_SENHA_INICIAL ignorada:', problema);
+    return undefined;
+  }
+  if (sha256(senha) !== sha256(inicial)) return undefined;
+
+  const [criado] = await sql<UsuarioDb>(
+    `INSERT INTO portal_usuario (login, nome, perfil, todas_filiais, senha_hash, trocar_senha, criado_por)
+     SELECT 'admin', 'Administrador do Portal', 'ADM', TRUE, $1, TRUE, 'ADMIN_SENHA_INICIAL'
+      WHERE NOT EXISTS (SELECT 1 FROM portal_usuario)
+     ON CONFLICT (login) DO NOTHING RETURNING *`,
+    [await hashSenha(inicial)],
+  );
+  if (criado) await auditar('admin', 'USR_INCLUIU', 'admin', ip, 'primeiro administrador');
+  return criado;
 }
 
 async function logout(ctx: Contexto): Promise<Response> {

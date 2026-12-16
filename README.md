@@ -14,33 +14,34 @@ Navegador ──(X-Portal-Token)──▶ backend do portal ──(Basic usuári
 
 ## Estrutura
 
-| Pasta | O que é |
-|---|---|
-| `src/` | Angular (telas) |
-| `server/app.ts` | Backend: rotas, login, usuários e repasse ao Protheus |
-| `server/perfis.ts` | Perfis e permissões (ADM e DP). Para criar um perfil, inclua uma linha ali |
-| `server/schema.ts` | Tabelas do banco. São criadas sozinhas na primeira chamada |
-| `server/protheus.ts` | Chamada ao REST do Protheus com o usuário técnico |
-| `server/dev.ts` | Servidor local do backend (`npm run api`) |
-| `server/criar-admin.ts` | Cria o primeiro administrador (`npm run criar-admin`) |
-| `api/portal.ts` | Entrada do backend na Vercel |
+| Pasta                   | O que é                                                                    |
+| ----------------------- | -------------------------------------------------------------------------- |
+| `src/`                  | Angular (telas)                                                            |
+| `server/app.ts`         | Backend: rotas, login, usuários e repasse ao Protheus                      |
+| `server/perfis.ts`      | Perfis e permissões (ADM e DP). Para criar um perfil, inclua uma linha ali |
+| `server/schema.ts`      | Tabelas do banco. São criadas sozinhas na primeira chamada                 |
+| `server/protheus.ts`    | Chamada ao REST do Protheus com o usuário técnico                          |
+| `server/dev.ts`         | Servidor local do backend (`npm run api`)                                  |
+| `server/criar-admin.ts` | Cria o primeiro administrador (`npm run criar-admin`)                      |
+| `api/portal.ts`         | Entrada do backend na Vercel                                               |
 
 ## Rotas do backend (`/api/v1/...`)
 
-| Método | Rota | Quem pode | Vai ao Protheus? |
-|---|---|---|---|
-| POST | `auth/login` | todos | não |
-| POST | `auth/logout` | logado | não |
-| GET | `auth/me` | logado | não |
-| POST | `auth/senha` | logado | não |
-| GET | `perfis` | `ADM_USUARIOS` | não |
-| GET / POST / PUT | `usuarios` | `ADM_USUARIOS` | não |
-| GET | `filiais` | logado | sim; o backend filtra as filiais do usuário |
-| GET | `funcionarios` | `FUNC_VER` | sim; o backend restringe o filtro `filial` |
-| GET | `tiposDocumento` | logado | sim |
-| POST | `documentos` | `DOC_ANEXAR` | sim; o backend confere a filial do corpo |
+| Método           | Rota             | Quem pode      | Vai ao Protheus?                            |
+| ---------------- | ---------------- | -------------- | ------------------------------------------- |
+| POST             | `auth/login`     | todos          | não                                         |
+| POST             | `auth/logout`    | logado         | não                                         |
+| GET              | `auth/me`        | logado         | não                                         |
+| POST             | `auth/senha`     | logado         | não                                         |
+| GET              | `perfis`         | `ADM_USUARIOS` | não                                         |
+| GET / POST / PUT | `usuarios`       | `ADM_USUARIOS` | não                                         |
+| GET              | `filiais`        | logado         | sim; o backend filtra as filiais do usuário |
+| GET              | `funcionarios`   | `FUNC_VER`     | sim; o backend restringe o filtro `filial`  |
+| GET              | `tiposDocumento` | logado         | sim                                         |
+| POST             | `documentos`     | `DOC_ANEXAR`   | sim; o backend confere a filial do corpo    |
 
 Regras de segurança:
+
 - a senha é guardada com hash scrypt e precisa ter 8 caracteres ou mais, com letras e números;
 - o token vale 8 horas, e no banco fica só o SHA-256 dele;
 - 5 senhas erradas seguidas bloqueiam o usuário até um administrador desbloquear;
@@ -52,11 +53,11 @@ A tabela `portal_auditoria` registra os logins, as trocas de senha e as mudança
 
 ## Telas
 
-| Rota | Quem vê |
-|---|---|
-| `/login`, `/trocar-senha` | todos / logado |
-| `/` (início) | logado |
-| `/funcionarios` | `FUNC_VER` |
+| Rota                               | Quem vê        |
+| ---------------------------------- | -------------- |
+| `/login`, `/trocar-senha`          | todos / logado |
+| `/` (início)                       | logado         |
+| `/funcionarios`                    | `FUNC_VER`     |
 | `/usuarios` (cadastro de usuários) | `ADM_USUARIOS` |
 
 O menu esconde o que o perfil não pode acessar, mas quem barra de verdade é o backend.
@@ -78,11 +79,13 @@ npm start                      # em outro terminal: http://localhost:4200
 1. Crie o projeto a partir do repositório. Se for este monorepo, use **Root Directory = `Portal Quebec/frontend`**. O `vercel.json` já define o build, a saída, o rewrite `/api/v1/*` → `api/portal.ts` e o fallback do SPA.
 2. Crie o banco: na Vercel, **Storage → Marketplace → Neon (Postgres)**, ligado ao projeto. Isso cria a variável `DATABASE_URL`.
 3. Em **Settings → Environment Variables**, cadastre `PROTHEUS_REST_URL`, `PROTHEUS_USER`, `PROTHEUS_PASSWORD` e `PROTHEUS_TENANT`.
-4. Faça o deploy.
-5. Crie o primeiro administrador no banco da Vercel. Pela sua máquina, ponha o `DATABASE_URL` do Neon no `.env.local` e rode `npm run criar-admin`.
-6. Entre com `admin` e a senha provisória. O portal pede a troca de senha. Depois, cadastre os usuários em **Usuários do portal**.
+   Cadastre também `ADMIN_SENHA_INICIAL` (Sensitive, só em Production), com 8 caracteres ou mais, letras e números.
+4. Faça o deploy. Variáveis criadas ou alteradas depois dele só valem após um **Redeploy**.
+5. Entre com `admin` e a senha de `ADMIN_SENHA_INICIAL`. Como o banco ainda não tem usuários, o portal cria o administrador nessa hora e pede a troca de senha.
+6. Apague a variável `ADMIN_SENHA_INICIAL`. Depois do primeiro usuário ela não tem mais efeito. Cadastre os demais em **Usuários do portal**.
 
 ### Atenção no teste na Vercel
+
 - A chamada Vercel → Protheus é **HTTP puro**: a senha do usuário técnico e os dados do DP trafegam sem criptografia até a AWS. Use o ambiente de teste do Protheus.
 - A Vercel sai por IPs variáveis, então a porta 8086 precisa continuar aberta para a internet.
 - O corpo de uma requisição a uma função da Vercel vai até **4,5 MB**: o upload de documentos acima de ~3 MB não passa. Não afeta o login nem o cadastro.

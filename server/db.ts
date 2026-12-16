@@ -1,6 +1,6 @@
-import { Pool, QueryResultRow } from 'pg';
+import { Pool, type QueryResultRow } from 'pg';
 
-import { SCHEMA_SQL } from './schema';
+import { SCHEMA_SQL } from './schema.js';
 
 /**
  * Conexão com o banco do portal (PostgreSQL), pela variável DATABASE_URL.

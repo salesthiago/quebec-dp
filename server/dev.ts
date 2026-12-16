@@ -4,7 +4,7 @@
  */
 import http from 'node:http';
 
-import { tratar } from './app';
+import { tratar } from './app.js';
 
 try {
   process.loadEnvFile('.env.local');
