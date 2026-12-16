@@ -3,7 +3,17 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 
 import { environment } from '../../environments/environment';
-import { Filial, Funcionario, Pagina, Perfil, Usuario, UsuarioForm } from './models';
+import {
+  Documento,
+  DocumentoForm,
+  Filial,
+  Funcionario,
+  Pagina,
+  Perfil,
+  TipoDocumento,
+  Usuario,
+  UsuarioForm,
+} from './models';
 
 export interface FiltroFuncionarios {
   busca?: string;
@@ -37,6 +47,30 @@ export class ApiService {
       }
     }
     return this.http.get<Pagina<Funcionario>>(`${this.api}/funcionarios`, { params });
+  }
+
+  // --- Documentos do funcionário ---
+  tiposDocumento(): Observable<TipoDocumento[]> {
+    return this.http
+      .get<Pagina<TipoDocumento>>(`${this.api}/tiposDocumento`)
+      .pipe(map((r) => r.items));
+  }
+
+  documentos(filial: string, matricula: string): Observable<Documento[]> {
+    return this.http
+      .get<Pagina<Documento>>(`${this.api}/documentos`, { params: { filial, matricula } })
+      .pipe(map((r) => r.items));
+  }
+
+  arquivo(filial: string, matricula: string, objeto: string): Observable<Blob> {
+    return this.http.get(`${this.api}/arquivo`, {
+      params: { filial, matricula, objeto },
+      responseType: 'blob',
+    });
+  }
+
+  incluirDocumento(d: DocumentoForm): Observable<unknown> {
+    return this.http.post(`${this.api}/documentos`, d);
   }
 
   // --- Usuários do portal (perfil ADM) ---

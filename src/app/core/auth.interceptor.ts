@@ -2,7 +2,7 @@ import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { PoNotificationService } from '@po-ui/ng-components';
-import { catchError, throwError } from 'rxjs';
+import { catchError, from, switchMap, throwError } from 'rxjs';
 
 import { environment } from '../../environments/environment';
 import { AuthService } from './auth.service';
@@ -32,6 +32,12 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
     req.url.includes('/auth/me');
 
   return next(pedido).pipe(
+    // Download pede blob, e o erro também chega como blob: volta para JSON
+    catchError((err: HttpErrorResponse) =>
+      err.error instanceof Blob
+        ? from(err.error.text()).pipe(switchMap((txt) => throwError(() => comCorpo(err, txt))))
+        : throwError(() => err),
+    ),
     catchError((err: HttpErrorResponse) => {
       if (ehAuth) {
         return throwError(() => err);
@@ -52,3 +58,19 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
     }),
   );
 };
+
+function comCorpo(err: HttpErrorResponse, txt: string): HttpErrorResponse {
+  let error: unknown = txt;
+  try {
+    error = JSON.parse(txt);
+  } catch {
+    // não é JSON: fica o texto
+  }
+  return new HttpErrorResponse({
+    error,
+    headers: err.headers,
+    status: err.status,
+    statusText: err.statusText,
+    url: err.url ?? undefined,
+  });
+}

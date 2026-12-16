@@ -59,6 +59,40 @@ export interface Funcionario {
   departamento: CodigoDescricao;
 }
 
+export interface TipoDocumento {
+  codigo: string;
+  descricao: string;
+  categoria: string;
+  exigeValidade: boolean;
+  sensivel: boolean;
+  extensoes: string[];
+}
+
+export interface Documento {
+  /** Código no Banco de Conhecimento do Protheus (ACB_CODOBJ). */
+  objeto: string;
+  /** PROTHEUS: incluído pelo Conhecimento do GPEA010; vem sem tipo e sem datas. */
+  origem: 'PORTAL' | 'PROTHEUS';
+  tipo: CodigoDescricao;
+  sensivel: boolean;
+  descricao: string;
+  nomeArquivo: string;
+  dataDocumento: string;
+  dataValidade: string;
+}
+
+/** Corpo do upload. Datas em AAAA-MM-DD; conteúdo em Base64. */
+export interface DocumentoForm {
+  filial: string;
+  matricula: string;
+  tipo: string;
+  descricao: string;
+  dataDocumento: string;
+  dataValidade: string;
+  nomeArquivo: string;
+  conteudo: string;
+}
+
 /** Formato de lista da API (padrão PO UI). */
 export interface Pagina<T> {
   items: T[];

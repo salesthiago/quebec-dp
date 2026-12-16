@@ -30,6 +30,11 @@ export const routes: Routes = [
           import('./pages/funcionarios/funcionarios').then((m) => m.Funcionarios),
       },
       {
+        path: 'funcionarios/:filial/:matricula',
+        canActivate: [permissaoGuard('DOC_VER')],
+        loadComponent: () => import('./pages/documentos/documentos').then((m) => m.Documentos),
+      },
+      {
         path: 'usuarios',
         canActivate: [permissaoGuard('ADM_USUARIOS')],
         loadComponent: () => import('./pages/usuarios/usuarios').then((m) => m.Usuarios),

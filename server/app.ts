@@ -22,6 +22,15 @@ const MAX_TENTATIVAS = 5;
 const HORAS_SESSAO = 8;
 const MAX_CORPO = 15 * 1024 * 1024; // upload de até 10 MB em Base64
 const LOGIN_VALIDO = /^[a-z0-9._-]{3,25}$/;
+/** A Vercel recusa respostas de função acima de 4,5 MB. */
+const MAX_RESPOSTA_VERCEL = 4_400_000;
+/** Só estes abrem no navegador; o resto baixa (um HTML anexado não pode executar no portal). */
+const TIPOS_VISUALIZAVEIS: Record<string, string> = {
+  pdf: 'application/pdf',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+};
 const FILIAL_VALIDA = /^[A-Za-z0-9]{1,12}$/;
 
 interface UsuarioDb {
@@ -93,6 +102,10 @@ export async function tratar(request: Request): Promise<Response> {
         return await funcionarios(ctx);
       case 'GET tiposDocumento':
         return await tiposDocumento(ctx);
+      case 'GET documentos':
+        return await documentos(ctx);
+      case 'GET arquivo':
+        return await arquivo(ctx);
       case 'POST documentos':
         return await incluirDocumento(ctx);
     }
@@ -456,21 +469,102 @@ async function tiposDocumento(ctx: Contexto): Promise<Response> {
   return repassar(await chamarProtheus('GET', 'tiposDocumento', { usuario: u.login, ip: ctx.ip }));
 }
 
-async function incluirDocumento(ctx: Contexto): Promise<Response> {
-  const u = await sessao(ctx, false, 'DOC_ANEXAR');
-  const bruto = await lerTexto(ctx.request);
-  let filial = '';
-  try {
-    filial = texto((JSON.parse(bruto) as Record<string, unknown>)['filial']);
-  } catch {
-    throw new ErroHttp(400, 'JSON inválido');
-  }
+/** Parâmetros do funcionário, já conferidos com as filiais do usuário. */
+function queryFuncionario(ctx: Contexto, u: UsuarioDb): URLSearchParams {
+  const filial = texto(ctx.url.searchParams.get('filial'));
+  const matricula = texto(ctx.url.searchParams.get('matricula'));
+  if (!filial || !matricula) throw new ErroHttp(400, 'Informe filial e matrícula');
+  exigirFilial(u, filial);
+  const query = new URLSearchParams({ filial, matricula });
+  if (!temPermissao(u.perfil, 'DOC_SENS')) query.set('sensivel', 'N');
+  return query;
+}
+
+/** Funcionário, na auditoria: filial/matrícula. */
+function alvoDe(query: URLSearchParams): string {
+  return `${query.get('filial')}/${query.get('matricula')}`;
+}
+
+function exigirFilial(u: UsuarioDb, filial: string): void {
   if (!u.todas_filiais && !u.filiais.includes(filial)) {
     throw new ErroHttp(403, `Seu usuário não tem acesso à filial ${filial}`);
   }
-  return repassar(
-    await chamarProtheus('POST', 'documentos', { corpo: bruto, usuario: u.login, ip: ctx.ip }),
+}
+
+async function documentos(ctx: Contexto): Promise<Response> {
+  const u = await sessao(ctx, false, 'DOC_VER');
+  const query = queryFuncionario(ctx, u);
+  const r = await chamarProtheus('GET', 'documentos', { query, usuario: u.login, ip: ctx.ip });
+  if (r.status === 200) await auditar(u.login, 'DOC_LISTOU', alvoDe(query), ctx.ip, '');
+  return repassar(r);
+}
+
+/** O Protheus devolve o arquivo em Base64; o navegador recebe os bytes. */
+async function arquivo(ctx: Contexto): Promise<Response> {
+  const u = await sessao(ctx, false, 'DOC_VER');
+  const query = queryFuncionario(ctx, u);
+  const objeto = texto(ctx.url.searchParams.get('objeto'));
+  if (!objeto) throw new ErroHttp(400, 'Informe o documento');
+  query.set('objeto', objeto);
+
+  const r = await chamarProtheus('GET', 'arquivo', { query, usuario: u.login, ip: ctx.ip });
+  if (r.status !== 200) return repassar(r);
+
+  const dados = JSON.parse(new TextDecoder().decode(r.corpo)) as {
+    nomeArquivo: string;
+    conteudo: string;
+  };
+  const bytes = Buffer.from(dados.conteudo, 'base64');
+  if (process.env['VERCEL'] && bytes.length > MAX_RESPOSTA_VERCEL) {
+    throw new ErroHttp(413, 'Arquivo grande demais para abrir pelo portal. Abra pelo Protheus');
+  }
+  await auditar(
+    u.login,
+    'DOC_ABRIU',
+    alvoDe(query),
+    ctx.ip,
+    `objeto ${objeto} ${dados.nomeArquivo}`,
   );
+  const tipo = TIPOS_VISUALIZAVEIS[dados.nomeArquivo.split('.').pop()?.toLowerCase() ?? ''];
+  return new Response(new Uint8Array(bytes), {
+    headers: {
+      'Content-Type': tipo ?? 'application/octet-stream',
+      'Content-Disposition': `${tipo ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(dados.nomeArquivo)}`,
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+}
+
+async function incluirDocumento(ctx: Contexto): Promise<Response> {
+  const u = await sessao(ctx, false, 'DOC_ANEXAR');
+  const bruto = await lerTexto(ctx.request);
+  let corpo: Record<string, unknown>;
+  try {
+    corpo = JSON.parse(bruto) as Record<string, unknown>;
+  } catch {
+    throw new ErroHttp(400, 'JSON inválido');
+  }
+  const filial = texto(corpo?.['filial']);
+  exigirFilial(u, filial);
+  const r = await chamarProtheus('POST', 'documentos', {
+    corpo: bruto,
+    usuario: u.login,
+    ip: ctx.ip,
+  });
+  if (r.status === 200) {
+    const { codigoObjeto } = JSON.parse(new TextDecoder().decode(r.corpo)) as {
+      codigoObjeto?: string;
+    };
+    await auditar(
+      u.login,
+      'DOC_ANEXOU',
+      `${filial}/${texto(corpo['matricula'])}`,
+      ctx.ip,
+      `objeto ${codigoObjeto ?? '?'} ${texto(corpo['tipo'])} ${texto(corpo['nomeArquivo'])}`,
+    );
+  }
+  return repassar(r);
 }
 
 // ---------------------------------------------------------------------------

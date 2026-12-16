@@ -1,7 +1,7 @@
 /**
  * Chamada ao REST do Protheus no mesmo modelo do APIAterro: Basic Auth do
  * usuário técnico + header tenantId. O navegador nunca chega aqui direto.
- * O login do usuário do portal vai em X-Portal-User, só para a auditoria (ZDL/ZDP).
+ * O login do usuário do portal vai em X-Portal-User, só para o console.log do AppServer.
  *
  * Variáveis: PROTHEUS_REST_URL (ex.: http://servidor:8086/rest), PROTHEUS_USER,
  * PROTHEUS_PASSWORD, PROTHEUS_TENANT (padrão 01).

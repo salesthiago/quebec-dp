@@ -10,7 +10,7 @@ Navegador ──(X-Portal-Token)──▶ backend do portal ──(Basic usuári
 
 - **Os usuários do portal não existem no Protheus.** O cadastro, o login, os perfis e as filiais de cada usuário ficam no banco do portal.
 - O Protheus só recebe as chamadas do DP (funcionários, tipos de documento, upload e filiais), sempre com o usuário técnico, no mesmo modelo do `APIAterro`.
-- O backend confere a sessão, o perfil e as filiais antes de repassar a chamada ao Protheus. O login do usuário vai no header `X-Portal-User`, só para a auditoria (ZDL/ZDP).
+- O backend confere a sessão, o perfil e as filiais antes de repassar a chamada ao Protheus. O login do usuário vai no header `X-Portal-User`, só para o `console.log` do AppServer.
 
 ## Estrutura
 
@@ -27,18 +27,20 @@ Navegador ──(X-Portal-Token)──▶ backend do portal ──(Basic usuári
 
 ## Rotas do backend (`/api/v1/...`)
 
-| Método           | Rota             | Quem pode      | Vai ao Protheus?                            |
-| ---------------- | ---------------- | -------------- | ------------------------------------------- |
-| POST             | `auth/login`     | todos          | não                                         |
-| POST             | `auth/logout`    | logado         | não                                         |
-| GET              | `auth/me`        | logado         | não                                         |
-| POST             | `auth/senha`     | logado         | não                                         |
-| GET              | `perfis`         | `ADM_USUARIOS` | não                                         |
-| GET / POST / PUT | `usuarios`       | `ADM_USUARIOS` | não                                         |
-| GET              | `filiais`        | logado         | sim; o backend filtra as filiais do usuário |
-| GET              | `funcionarios`   | `FUNC_VER`     | sim; o backend restringe o filtro `filial`  |
-| GET              | `tiposDocumento` | logado         | sim                                         |
-| POST             | `documentos`     | `DOC_ANEXAR`   | sim; o backend confere a filial do corpo    |
+| Método           | Rota             | Quem pode      | Vai ao Protheus?                                           |
+| ---------------- | ---------------- | -------------- | ---------------------------------------------------------- |
+| POST             | `auth/login`     | todos          | não                                                        |
+| POST             | `auth/logout`    | logado         | não                                                        |
+| GET              | `auth/me`        | logado         | não                                                        |
+| POST             | `auth/senha`     | logado         | não                                                        |
+| GET              | `perfis`         | `ADM_USUARIOS` | não                                                        |
+| GET / POST / PUT | `usuarios`       | `ADM_USUARIOS` | não                                                        |
+| GET              | `filiais`        | logado         | sim; o backend filtra as filiais do usuário                |
+| GET              | `funcionarios`   | `FUNC_VER`     | sim; o backend restringe o filtro `filial`                 |
+| GET              | `tiposDocumento` | logado         | sim                                                        |
+| GET              | `documentos`     | `DOC_VER`      | sim; confere a filial e, sem `DOC_SENS`, tira os sensíveis |
+| GET              | `arquivo`        | `DOC_VER`      | sim; idem, e devolve o arquivo em bytes                    |
+| POST             | `documentos`     | `DOC_ANEXAR`   | sim; o backend confere a filial do corpo                   |
 
 Regras de segurança:
 
@@ -49,16 +51,17 @@ Regras de segurança:
 - inativar ou resetar a senha derruba as sessões abertas do usuário;
 - o administrador não consegue inativar a si mesmo nem tirar o próprio perfil de administrador.
 
-A tabela `portal_auditoria` registra os logins, as trocas de senha e as mudanças no cadastro de usuários.
+A tabela `portal_auditoria` registra os logins, as trocas de senha, as mudanças no cadastro de usuários e quem listou, abriu ou anexou documentos de cada funcionário (`DOC_LISTOU`, `DOC_ABRIU`, `DOC_ANEXOU`).
 
 ## Telas
 
-| Rota                               | Quem vê        |
-| ---------------------------------- | -------------- |
-| `/login`, `/trocar-senha`          | todos / logado |
-| `/` (início)                       | logado         |
-| `/funcionarios`                    | `FUNC_VER`     |
-| `/usuarios` (cadastro de usuários) | `ADM_USUARIOS` |
+| Rota                                            | Quem vê                              |
+| ----------------------------------------------- | ------------------------------------ |
+| `/login`, `/trocar-senha`                       | todos / logado                       |
+| `/` (início)                                    | logado                               |
+| `/funcionarios`                                 | `FUNC_VER`                           |
+| `/funcionarios/:filial/:matricula` (documentos) | `DOC_VER`; anexar exige `DOC_ANEXAR` |
+| `/usuarios` (cadastro de usuários)              | `ADM_USUARIOS`                       |
 
 O menu esconde o que o perfil não pode acessar, mas quem barra de verdade é o backend.
 Para incluir um módulo novo, a rota vai em `src/app/app.routes.ts` (com `permissaoGuard`), o item de menu em `src/app/layout/shell.ts`, e a rota do backend em `server/app.ts`.
@@ -88,7 +91,7 @@ npm start                      # em outro terminal: http://localhost:4200
 
 - A chamada Vercel → Protheus é **HTTP puro**: a senha do usuário técnico e os dados do DP trafegam sem criptografia até a AWS. Use o ambiente de teste do Protheus.
 - A Vercel sai por IPs variáveis, então a porta 8086 precisa continuar aberta para a internet.
-- O corpo de uma requisição a uma função da Vercel vai até **4,5 MB**: o upload de documentos acima de ~3 MB não passa. Não afeta o login nem o cadastro.
+- O corpo de uma requisição a uma função da Vercel vai até **4,5 MB**: o portal aceita arquivos de até 3 MB (`MAX_ARQUIVO` em `src/app/pages/documentos/arquivo.ts`) e reduz as fotos antes de enviar. A resposta tem o mesmo limite: anexo maior que 4,4 MB incluído pelo Protheus não abre no portal.
 
 ## Identidade visual
 

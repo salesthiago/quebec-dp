@@ -29,8 +29,8 @@ CREATE TABLE IF NOT EXISTS portal_sessao (
 );
 CREATE INDEX IF NOT EXISTS portal_sessao_login ON portal_sessao (login);
 
--- Auditoria do portal (login, senha, cadastro de usuários).
--- As ações sobre documentos e funcionários são gravadas no Protheus (ZDL).
+-- Auditoria do portal: login, senha, cadastro de usuários e documentos
+-- (DOC_LISTOU, DOC_ABRIU, DOC_ANEXOU, com alvo = filial/matrícula).
 CREATE TABLE IF NOT EXISTS portal_auditoria (
   id       BIGSERIAL    PRIMARY KEY,
   data     TIMESTAMPTZ  NOT NULL DEFAULT NOW(),

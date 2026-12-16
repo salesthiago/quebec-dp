@@ -1,16 +1,19 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
 import {
   PoButtonModule,
   PoFieldModule,
   PoPageModule,
   PoSelectOption,
+  PoTableAction,
   PoTableColumn,
   PoTableModule,
   PoButtonType,
 } from '@po-ui/ng-components';
 
 import { ApiService, FiltroFuncionarios } from '../../core/api.service';
+import { AuthService } from '../../core/auth.service';
 import { Funcionario } from '../../core/models';
 
 interface LinhaFuncionario extends Funcionario {
@@ -73,6 +76,7 @@ const TODAS_FILIAIS = '*';
         <po-table
           [p-columns]="colunas"
           [p-items]="itens()"
+          [p-actions]="acoesLinha"
           [p-loading]="carregando()"
           [p-show-more-disabled]="!temMais()"
           [p-hide-columns-manager]="false"
@@ -101,6 +105,8 @@ const TODAS_FILIAIS = '*';
 export class Funcionarios implements OnInit {
   readonly tipoSubmit = PoButtonType.Submit;
   private readonly api = inject(ApiService);
+  private readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
 
   filtro: FiltroFuncionarios = { busca: '', filial: TODAS_FILIAIS, situacao: 'ATIVO' };
   private pagina = 1;
@@ -122,14 +128,14 @@ export class Funcionarios implements OnInit {
   ];
 
   readonly colunas: PoTableColumn[] = [
-    { property: 'filial', label: 'Filial', width: '80px' },
+    { property: 'filial', label: 'Filial', width: '65px' },
     { property: 'matricula', label: 'Matrícula', width: '100px' },
     { property: 'nome', label: 'Nome' },
     {
       property: 'situacaoDescricao',
       label: 'Situação',
       type: 'label',
-      width: '120px',
+      width: '110px',
       labels: [
         { value: 'Ativo', label: 'Ativo', color: '#e6f2c8', textColor: '#37472f' },
         { value: 'Afastado', label: 'Afastado', color: '#fdf0cf', textColor: '#664b00' },
@@ -141,8 +147,19 @@ export class Funcionarios implements OnInit {
     { property: 'cpf', label: 'CPF', width: '140px' },
     { property: 'funcaoDescricao', label: 'Função' },
     { property: 'centroCustoDescricao', label: 'Centro de custo' },
-    { property: 'admissao', label: 'Admissão', type: 'date', width: '110px' },
+    { property: 'admissao', label: 'Admissão', type: 'date', width: '120px' },
   ];
+
+  readonly acoesLinha: PoTableAction[] = this.auth.temPermissao('DOC_VER')
+    ? [
+        {
+          label: 'Anexos',
+          icon: 'an an-paperclip',
+          action: (f: Funcionario) =>
+            this.router.navigate(['/funcionarios', f.filial, f.matricula]),
+        },
+      ]
+    : [];
 
   ngOnInit(): void {
     this.api.filiais().subscribe({
