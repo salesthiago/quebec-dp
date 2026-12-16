@@ -13,7 +13,7 @@ import {
   PoTableColumn,
   PoTableModule,
 } from '@po-ui/ng-components';
-import { Observable, forkJoin, map, of } from 'rxjs';
+import { Observable, Subject, forkJoin, map, of, takeUntil } from 'rxjs';
 
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
@@ -30,6 +30,8 @@ interface LinhaItem extends ItemSolicitacao {
 }
 
 const MAX_ITENS = 99;
+/** Armazém usado quando o produto não tem armazém padrão (B1_LOCPAD). */
+const ARMAZEM_GERAL = '01';
 
 /** Inclusão de solicitação de compra (SC1, pela MATA110). */
 @Component({
@@ -77,10 +79,8 @@ const MAX_ITENS = 99;
             p-placeholder="Digite o código ou parte da descrição"
             p-required
             p-clean
-            [p-filter-service]="filtroProduto"
-            [p-filter-minlength]="2"
+            [p-filter-service]="filtroProduto()"
             [p-debounce-time]="400"
-            [p-disabled-init-filter]="true"
             [p-disabled]="!pronta()"
             [ngModel]="produto()"
             (ngModelChange)="escolherProduto($event)"
@@ -235,22 +235,8 @@ export class SolicitacaoCompra implements OnInit {
 
   readonly unidade = computed(() => this.produtos.get(this.produto())?.unidade ?? '');
 
-  readonly filtroProduto: PoComboFilter = {
-    getFilteredData: ({ value }: { value: string }): Observable<PoComboOption[]> => {
-      const busca = (value ?? '').trim();
-      if (!this.filial() || busca.length < 2) return of([]);
-      return this.api.produtos(this.filial(), busca).pipe(
-        map((lista) => {
-          lista.forEach((p) => this.produtos.set(p.codigo, p));
-          return lista.map((p) => ({ value: p.codigo, label: rotulo(p) }));
-        }),
-      );
-    },
-    getObjectByValue: (codigo: string | number): Observable<PoComboOption> => {
-      const p = this.produtos.get(String(codigo));
-      return of({ value: String(codigo), label: p ? rotulo(p) : String(codigo) });
-    },
-  };
+  /** Um filtro por filial: ao trocar, o combo descarta a lista da anterior. */
+  readonly filtroProduto = computed(() => this.criarFiltro(this.filial()));
 
   readonly colunas: PoTableColumn[] = [
     { property: 'produtoTexto', label: 'Produto' },
@@ -310,12 +296,36 @@ export class SolicitacaoCompra implements OnInit {
     });
   }
 
+  /** Sem texto, traz os primeiros produtos; com texto, busca por código ou descrição. */
+  private criarFiltro(filial: string): PoComboFilter {
+    const novaBusca = new Subject<void>();
+    return {
+      getFilteredData: ({ value }: { value: string }): Observable<PoComboOption[]> => {
+        // o combo não cancela a busca anterior: a resposta atrasada trocaria a lista
+        novaBusca.next();
+        if (!filial) return of([]);
+        return this.api.produtos(filial, (value ?? '').trim()).pipe(
+          takeUntil(novaBusca),
+          map((lista) => {
+            lista.forEach((p) => this.produtos.set(p.codigo, p));
+            return lista.map((p) => ({ value: p.codigo, label: rotulo(p) }));
+          }),
+        );
+      },
+      getObjectByValue: (codigo: string | number): Observable<PoComboOption> => {
+        const p = this.produtos.get(String(codigo));
+        return of({ value: String(codigo), label: p ? rotulo(p) : String(codigo) });
+      },
+    };
+  }
+
+  /** Como no Protheus, o produto traz o seu armazém padrão; sem ele, o 01. */
   escolherProduto(codigo: string | undefined): void {
     this.produto.set(codigo ?? '');
-    const padrao = this.produtos.get(codigo ?? '')?.armazemPadrao;
-    if (padrao && !this.armazem() && this.opcoesArmazem().some((o) => o.value === padrao)) {
-      this.armazem.set(padrao);
-    }
+    if (!codigo) return;
+    const padrao = this.produtos.get(codigo)?.armazemPadrao || ARMAZEM_GERAL;
+    // armazém fora do cadastro da filial: fica em branco para a pessoa escolher
+    this.armazem.set(this.opcoesArmazem().some((o) => o.value === padrao) ? padrao : '');
   }
 
   adicionar(): void {
@@ -341,7 +351,7 @@ export class SolicitacaoCompra implements OnInit {
         centroCustoTexto: rotuloDe(this.opcoesCentroCusto(), this.centroCusto()),
       },
     ]);
-    // armazém, necessidade e centro de custo costumam se repetir no próximo item
+    // necessidade e centro de custo costumam se repetir no próximo item
     this.produto.set('');
     this.quantidade = null;
     this.aviso.set('');
