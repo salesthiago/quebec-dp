@@ -7,7 +7,14 @@
  * O Protheus só recebe as chamadas do DP, com o usuário técnico (modelo APIAterro).
  */
 import { sql } from './db.js';
-import { Permissao, PERFIS, perfil, temPermissao } from './perfis.js';
+import {
+  PERFIL_ADM,
+  Perfil,
+  Permissao,
+  buscarPerfil,
+  listarPerfis,
+  validarPermissoes,
+} from './perfis.js';
 import { ProtheusIndisponivel, RespostaProtheus, chamarProtheus } from './protheus.js';
 import {
   conferirSenha,
@@ -47,6 +54,11 @@ interface UsuarioDb {
   ultimo_acesso: Date | null;
 }
 
+/** Usuário da sessão, já com as permissões do perfil. */
+interface UsuarioLogado extends UsuarioDb {
+  permissoes: Permissao[];
+}
+
 interface Contexto {
   request: Request;
   url: URL;
@@ -82,13 +94,16 @@ export async function tratar(request: Request): Promise<Response> {
       case 'POST auth/logout':
         return await logout(ctx);
       case 'GET auth/me':
-        return json(200, publico(await sessao(ctx, true)));
+        return json(200, await publico(await sessao(ctx, true)));
       case 'POST auth/senha':
         return await trocarSenha(ctx);
 
       case 'GET perfis':
-        await sessao(ctx, false, 'ADM_USUARIOS');
-        return json(200, { items: PERFIS, hasNext: false });
+        return await perfis(ctx);
+      case 'POST perfis':
+        return await incluirPerfil(ctx);
+      case 'PUT perfis':
+        return await alterarPerfil(ctx);
       case 'GET usuarios':
         return await listarUsuarios(ctx);
       case 'POST usuarios':
@@ -108,6 +123,15 @@ export async function tratar(request: Request): Promise<Response> {
         return await arquivo(ctx);
       case 'POST documentos':
         return await incluirDocumento(ctx);
+
+      case 'GET compras/produtos':
+        return await consultaCompras(ctx, 'produtos');
+      case 'GET compras/armazens':
+        return await consultaCompras(ctx, 'armazens');
+      case 'GET compras/centrosCusto':
+        return await consultaCompras(ctx, 'centrosCusto');
+      case 'POST compras/solicitacoes':
+        return await incluirSolicitacao(ctx);
     }
     return falha(404, 'Rota não encontrada');
   } catch (e) {
@@ -177,7 +201,7 @@ async function login(ctx: Contexto): Promise<Response> {
   await sql('DELETE FROM portal_sessao WHERE login = $1 AND expira_em < NOW()', [u.login]);
   await auditar(u.login, 'LOGIN', '', ctx.ip, '');
 
-  return json(200, { token, expiraEm: expira_em.toISOString(), usuario: publico(atual) });
+  return json(200, { token, expiraEm: expira_em.toISOString(), usuario: await publico(atual) });
 }
 
 /**
@@ -231,7 +255,7 @@ async function sessao(
   ctx: Contexto,
   permitirTroca: boolean,
   permissao?: Permissao,
-): Promise<UsuarioDb> {
+): Promise<UsuarioLogado> {
   const token = ctx.request.headers.get('x-portal-token');
   if (!token || token.length > 100) throw new ErroHttp(401, 'Faça login no portal');
 
@@ -247,10 +271,11 @@ async function sessao(
   if (u.trocar_senha && !permitirTroca) {
     throw new ErroHttp(403, 'Troque a senha provisória antes de continuar');
   }
-  if (permissao && !temPermissao(u.perfil, permissao)) {
+  const permissoes = (await buscarPerfil(u.perfil))?.permissoes ?? [];
+  if (permissao && !permissoes.includes(permissao)) {
     throw new ErroHttp(403, 'Seu perfil não tem permissão para esta operação');
   }
-  return u;
+  return { ...u, permissoes };
 }
 
 async function trocarSenha(ctx: Contexto): Promise<Response> {
@@ -275,7 +300,7 @@ async function trocarSenha(ctx: Contexto): Promise<Response> {
   ]);
   await auditar(u.login, 'SENHA', u.login, ctx.ip, 'troca da própria senha');
 
-  return json(200, { message: 'Senha alterada com sucesso', usuario: publico(atualizado) });
+  return json(200, { message: 'Senha alterada com sucesso', usuario: await publico(atualizado) });
 }
 
 // ---------------------------------------------------------------------------
@@ -285,7 +310,14 @@ async function trocarSenha(ctx: Contexto): Promise<Response> {
 async function listarUsuarios(ctx: Contexto): Promise<Response> {
   await sessao(ctx, false, 'ADM_USUARIOS');
   const lista = await sql<UsuarioDb>('SELECT * FROM portal_usuario ORDER BY login');
-  return json(200, { items: lista.map(publico), hasNext: false });
+  const todos = await listarPerfis();
+  const items = lista.map((u) =>
+    paraFront(
+      u,
+      todos.find((p) => p.codigo === u.perfil),
+    ),
+  );
+  return json(200, { items, hasNext: false });
 }
 
 async function incluirUsuario(ctx: Contexto): Promise<Response> {
@@ -305,7 +337,7 @@ async function incluirUsuario(ctx: Contexto): Promise<Response> {
       'Login inválido: use de 3 a 25 caracteres (letras minúsculas, números, ponto, hífen ou sublinhado)',
     );
   }
-  validarDados(nome, email, codPerfil);
+  await validarDados(nome, email, codPerfil);
   const problemaSenha = validarSenha(senha, login);
   if (problemaSenha) throw new ErroHttp(400, problemaSenha);
 
@@ -336,7 +368,7 @@ async function incluirUsuario(ctx: Contexto): Promise<Response> {
     ctx.ip,
     `perfil=${codPerfil} filiais=${todas ? '*' : lista.join(',')}`,
   );
-  return json(200, publico(inseridos[0]));
+  return json(200, await publico(inseridos[0]));
 }
 
 async function alterarUsuario(ctx: Contexto): Promise<Response> {
@@ -355,7 +387,7 @@ async function alterarUsuario(ctx: Contexto): Promise<Response> {
   const mudaFiliais = typeof c['todasFiliais'] === 'boolean' || Array.isArray(c['filiais']);
   const filiaisNovas = mudaFiliais ? lerFiliais(c) : { todas: u.todas_filiais, lista: u.filiais };
 
-  validarDados(nome, email, codPerfil);
+  await validarDados(nome, email, codPerfil);
   if (senha) {
     const problema = validarSenha(senha, login);
     if (problema) throw new ErroHttp(400, problema);
@@ -363,7 +395,7 @@ async function alterarUsuario(ctx: Contexto): Promise<Response> {
   // o administrador não pode se trancar fora do portal
   if (login === adm.login) {
     if (!ativo) throw new ErroHttp(400, 'Você não pode inativar o seu próprio usuário');
-    if (!temPermissao(codPerfil, 'ADM_USUARIOS')) {
+    if (codPerfil !== PERFIL_ADM.codigo) {
       throw new ErroHttp(
         400,
         'Você não pode tirar do seu próprio usuário o perfil de administrador',
@@ -407,16 +439,16 @@ async function alterarUsuario(ctx: Contexto): Promise<Response> {
   ].filter(Boolean);
   await auditar(adm.login, 'USR_ALTEROU', login, ctx.ip, mudancas.join(' '));
 
-  return json(200, publico(atualizado));
+  return json(200, await publico(atualizado));
 }
 
-function validarDados(nome: string, email: string, codPerfil: string): void {
+async function validarDados(nome: string, email: string, codPerfil: string): Promise<void> {
   if (!nome) throw new ErroHttp(400, 'Informe o nome');
   if (nome.length > 60) throw new ErroHttp(400, 'O nome pode ter no máximo 60 caracteres');
   if (email && (email.length > 80 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
     throw new ErroHttp(400, 'E-mail inválido');
   }
-  if (!perfil(codPerfil)) throw new ErroHttp(400, `Perfil inválido: ${codPerfil}`);
+  if (!(await buscarPerfil(codPerfil))) throw new ErroHttp(400, `Perfil inválido: ${codPerfil}`);
 }
 
 function lerFiliais(c: Record<string, unknown>): { todas: boolean; lista: string[] } {
@@ -427,6 +459,90 @@ function lerFiliais(c: Record<string, unknown>): { todas: boolean; lista: string
   const invalida = lista.find((f) => !FILIAL_VALIDA.test(f));
   if (invalida) throw new ErroHttp(400, `Filial inválida: ${invalida}`);
   return { todas: false, lista };
+}
+
+// ---------------------------------------------------------------------------
+// Perfis (só o ADM cria e altera)
+// ---------------------------------------------------------------------------
+
+async function perfis(ctx: Contexto): Promise<Response> {
+  await sessao(ctx, false, 'ADM_USUARIOS');
+  const contagem = await sql<{ perfil: string; total: number }>(
+    'SELECT perfil, COUNT(*)::int AS total FROM portal_usuario GROUP BY perfil',
+  );
+  const items = (await listarPerfis()).map((p) => ({
+    ...p,
+    fixo: p.codigo === PERFIL_ADM.codigo,
+    usuarios: contagem.find((c) => c.perfil === p.codigo)?.total ?? 0,
+  }));
+  return json(200, { items, hasNext: false });
+}
+
+async function incluirPerfil(ctx: Contexto): Promise<Response> {
+  const adm = await sessao(ctx, false, 'ADM_USUARIOS');
+  const { descricao, permissoes } = lerPerfil(await lerJson(ctx.request));
+  const [criado] = await comNomeUnico(
+    sql<Perfil>(
+      `INSERT INTO portal_perfil (codigo, descricao, permissoes, alterado_por)
+       VALUES ('P' || nextval('portal_perfil_seq'), $1, $2, $3)
+       RETURNING codigo, descricao, permissoes`,
+      [descricao, permissoes, adm.login],
+    ),
+  );
+  await auditar(
+    adm.login,
+    'PRF_INCLUIU',
+    criado.codigo,
+    ctx.ip,
+    `${descricao}: ${permissoes.join(',')}`,
+  );
+  return json(200, criado);
+}
+
+/** Vale na hora: as permissões são lidas do banco a cada chamada. */
+async function alterarPerfil(ctx: Contexto): Promise<Response> {
+  const adm = await sessao(ctx, false, 'ADM_USUARIOS');
+  const c = await lerJson(ctx.request);
+  const codigo = texto(c['codigo']);
+  if (codigo === PERFIL_ADM.codigo) {
+    throw new ErroHttp(400, 'O perfil de administrador não pode ser alterado');
+  }
+  const { descricao, permissoes } = lerPerfil(c);
+  const [alterado] = await comNomeUnico(
+    sql<Perfil>(
+      `UPDATE portal_perfil
+          SET descricao = $2, permissoes = $3, alterado_em = NOW(), alterado_por = $4
+        WHERE codigo = $1 RETURNING codigo, descricao, permissoes`,
+      [codigo, descricao, permissoes, adm.login],
+    ),
+  );
+  if (!alterado) throw new ErroHttp(404, 'Perfil não encontrado');
+  await auditar(adm.login, 'PRF_ALTEROU', codigo, ctx.ip, `${descricao}: ${permissoes.join(',')}`);
+  return json(200, alterado);
+}
+
+function lerPerfil(c: Record<string, unknown>): { descricao: string; permissoes: Permissao[] } {
+  const descricao = texto(c['descricao']);
+  if (!descricao) throw new ErroHttp(400, 'Informe o nome do perfil');
+  if (descricao.length > 60) throw new ErroHttp(400, 'O nome pode ter no máximo 60 caracteres');
+  if (descricao.toLowerCase() === PERFIL_ADM.descricao.toLowerCase()) {
+    throw new ErroHttp(409, 'Já existe um perfil com esse nome');
+  }
+  const r = validarPermissoes(c['permissoes']);
+  if ('problema' in r) throw new ErroHttp(400, r.problema);
+  return { descricao, permissoes: r.lista };
+}
+
+/** Troca o erro de chave duplicada do Postgres (23505) por uma mensagem clara. */
+async function comNomeUnico<T>(gravacao: Promise<T>): Promise<T> {
+  try {
+    return await gravacao;
+  } catch (e) {
+    if ((e as { code?: string }).code === '23505') {
+      throw new ErroHttp(409, 'Já existe um perfil com esse nome');
+    }
+    throw e;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -470,13 +586,13 @@ async function tiposDocumento(ctx: Contexto): Promise<Response> {
 }
 
 /** Parâmetros do funcionário, já conferidos com as filiais do usuário. */
-function queryFuncionario(ctx: Contexto, u: UsuarioDb): URLSearchParams {
+function queryFuncionario(ctx: Contexto, u: UsuarioLogado): URLSearchParams {
   const filial = texto(ctx.url.searchParams.get('filial'));
   const matricula = texto(ctx.url.searchParams.get('matricula'));
   if (!filial || !matricula) throw new ErroHttp(400, 'Informe filial e matrícula');
   exigirFilial(u, filial);
   const query = new URLSearchParams({ filial, matricula });
-  if (!temPermissao(u.perfil, 'DOC_SENS')) query.set('sensivel', 'N');
+  if (!u.permissoes.includes('DOC_SENS')) query.set('sensivel', 'N');
   return query;
 }
 
@@ -568,12 +684,62 @@ async function incluirDocumento(ctx: Contexto): Promise<Response> {
 }
 
 // ---------------------------------------------------------------------------
+// Compras
+// ---------------------------------------------------------------------------
+
+/** Produtos, armazéns e centros de custo, sempre na filial da solicitação. */
+async function consultaCompras(ctx: Contexto, rota: string): Promise<Response> {
+  const u = await sessao(ctx, false, 'SC_INCLUIR');
+  const filial = texto(ctx.url.searchParams.get('filial'));
+  if (!filial) throw new ErroHttp(400, 'Informe a filial');
+  exigirFilial(u, filial);
+  const query = new URLSearchParams({ filial });
+  const busca = texto(ctx.url.searchParams.get('busca'));
+  if (busca) query.set('busca', busca);
+  return repassar(
+    await chamarProtheus('GET', rota, {
+      servico: 'PortalCompras',
+      query,
+      usuario: u.login,
+      ip: ctx.ip,
+    }),
+  );
+}
+
+async function incluirSolicitacao(ctx: Contexto): Promise<Response> {
+  const u = await sessao(ctx, false, 'SC_INCLUIR');
+  const corpo = await lerJson(ctx.request);
+  const filial = texto(corpo['filial']);
+  if (!filial) throw new ErroHttp(400, 'Informe a filial');
+  exigirFilial(u, filial);
+
+  const r = await chamarProtheus('POST', 'solicitacoes', {
+    servico: 'PortalCompras',
+    // O solicitante vem da sessão; o que o navegador mandar é ignorado
+    corpo: JSON.stringify({ filial, solicitante: u.nome, itens: corpo['itens'] }),
+    usuario: u.login,
+    ip: ctx.ip,
+  });
+  if (r.status === 200) {
+    const { numero, itens } = JSON.parse(new TextDecoder().decode(r.corpo)) as {
+      numero: string;
+      itens: number;
+    };
+    await auditar(u.login, 'SC_INCLUIU', `${filial}/${numero}`, ctx.ip, `${itens} item(ns)`);
+  }
+  return repassar(r);
+}
+
+// ---------------------------------------------------------------------------
 // Utilitários
 // ---------------------------------------------------------------------------
 
 /** Usuário como o front recebe (nunca o hash da senha). */
-function publico(u: UsuarioDb) {
-  const p = perfil(u.perfil);
+async function publico(u: UsuarioDb) {
+  return paraFront(u, await buscarPerfil(u.perfil));
+}
+
+function paraFront(u: UsuarioDb, p: Perfil | undefined) {
   return {
     login: u.login,
     nome: u.nome,

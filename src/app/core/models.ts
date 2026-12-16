@@ -1,11 +1,17 @@
-/** Permissões devolvidas pela API (ver xPerfis() em PORTALDP.PRW). */
+/** As mesmas de server/perfis.ts. */
 export type Permissao =
   | 'FUNC_VER'
+  | 'FUNC_INCLUIR'
+  | 'FUNC_ALTERAR'
+  | 'FUNC_HOLERITE'
   | 'DOC_VER'
   | 'DOC_SENS'
   | 'DOC_ANEXAR'
-  | 'DOC_EXCLUIR'
-  | 'PENDENCIAS'
+  | 'SC_INCLUIR'
+  | 'SC_VER'
+  | 'SC_VER_PROPRIAS'
+  | 'SC_ALTERAR'
+  | 'SC_EXCLUIR'
   | 'ADM_USUARIOS';
 
 export interface Usuario {
@@ -31,6 +37,17 @@ export interface LoginResponse {
 
 export interface Perfil {
   codigo: string;
+  descricao: string;
+  permissoes: Permissao[];
+  /** O ADM: não pode ser alterado. */
+  fixo: boolean;
+  /** Quantos usuários estão no perfil. */
+  usuarios: number;
+}
+
+/** Corpo de inclusão (sem código) ou alteração de perfil. */
+export interface PerfilForm {
+  codigo?: string;
   descricao: string;
   permissoes: Permissao[];
 }
@@ -93,6 +110,30 @@ export interface DocumentoForm {
   conteudo: string;
 }
 
+export interface Produto extends CodigoDescricao {
+  unidade: string;
+  armazemPadrao: string;
+}
+
+export interface ItemSolicitacao {
+  produto: string;
+  quantidade: number;
+  armazem: string;
+  /** AAAA-MM-DD */
+  necessidade: string;
+  centroCusto: string;
+}
+
+/** Resposta da inclusão. O solicitante é o usuário logado, posto pelo backend. */
+export interface SolicitacaoIncluida {
+  numero: string;
+  filial: string;
+  emissao: string;
+  solicitante: string;
+  liberada: boolean;
+  itens: number;
+}
+
 /** Formato de lista da API (padrão PO UI). */
 export interface Pagina<T> {
   items: T[];
@@ -117,10 +158,16 @@ export interface UsuarioForm {
 
 export const NOMES_PERMISSAO: Record<Permissao, string> = {
   FUNC_VER: 'Ver funcionários',
-  DOC_VER: 'Ver documentos',
-  DOC_SENS: 'Ver documentos sensíveis',
-  DOC_ANEXAR: 'Anexar documentos',
-  DOC_EXCLUIR: 'Excluir documentos',
-  PENDENCIAS: 'Painel de pendências',
-  ADM_USUARIOS: 'Administrar usuários',
+  FUNC_INCLUIR: 'Incluir funcionário',
+  FUNC_ALTERAR: 'Alterar funcionário',
+  FUNC_HOLERITE: 'Imprimir holerite',
+  DOC_VER: 'Ver anexos',
+  DOC_SENS: 'Ver anexos sensíveis (saúde, advertências)',
+  DOC_ANEXAR: 'Incluir anexo',
+  SC_INCLUIR: 'Criar SC',
+  SC_VER: 'Ver SC',
+  SC_VER_PROPRIAS: 'Ver somente as SC que o usuário criou',
+  SC_ALTERAR: 'Alterar SC',
+  SC_EXCLUIR: 'Excluir SC',
+  ADM_USUARIOS: 'Administrar usuários e perfis',
 };

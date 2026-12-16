@@ -138,6 +138,13 @@ export class Inicio {
       permissao: 'FUNC_VER',
     },
     {
+      titulo: 'Solicitação de compra',
+      icone: 'an an-shopping-cart',
+      texto: 'Pedido de produtos ao setor de Compras, por filial e centro de custo.',
+      link: '/solicitacao-compra',
+      permissao: 'SC_INCLUIR',
+    },
+    {
       titulo: 'Usuários do portal',
       icone: 'an an-users',
       texto: 'Cadastro de usuários, perfis, filiais, reset de senha e desbloqueio.',

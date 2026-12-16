@@ -4,12 +4,17 @@ import { Observable, map } from 'rxjs';
 
 import { environment } from '../../environments/environment';
 import {
+  CodigoDescricao,
   Documento,
   DocumentoForm,
   Filial,
   Funcionario,
+  ItemSolicitacao,
   Pagina,
   Perfil,
+  PerfilForm,
+  Produto,
+  SolicitacaoIncluida,
   TipoDocumento,
   Usuario,
   UsuarioForm,
@@ -23,7 +28,7 @@ export interface FiltroFuncionarios {
   pageSize?: number;
 }
 
-/** Chamadas ao WSRESTFUL PortalDP. */
+/** Chamadas ao backend do portal. */
 @Injectable({ providedIn: 'root' })
 export class ApiService {
   private readonly http = inject(HttpClient);
@@ -36,6 +41,14 @@ export class ApiService {
 
   perfis(): Observable<Perfil[]> {
     return this.http.get<Pagina<Perfil>>(`${this.api}/perfis`).pipe(map((r) => r.items));
+  }
+
+  incluirPerfil(p: PerfilForm): Observable<unknown> {
+    return this.http.post(`${this.api}/perfis`, p);
+  }
+
+  alterarPerfil(p: PerfilForm): Observable<unknown> {
+    return this.http.put(`${this.api}/perfis`, p);
   }
 
   // --- Funcionários ---
@@ -71,6 +84,32 @@ export class ApiService {
 
   incluirDocumento(d: DocumentoForm): Observable<unknown> {
     return this.http.post(`${this.api}/documentos`, d);
+  }
+
+  // --- Solicitação de compra ---
+  produtos(filial: string, busca: string): Observable<Produto[]> {
+    return this.http
+      .get<Pagina<Produto>>(`${this.api}/compras/produtos`, { params: { filial, busca } })
+      .pipe(map((r) => r.items));
+  }
+
+  armazens(filial: string): Observable<CodigoDescricao[]> {
+    return this.http
+      .get<Pagina<CodigoDescricao>>(`${this.api}/compras/armazens`, { params: { filial } })
+      .pipe(map((r) => r.items));
+  }
+
+  centrosCusto(filial: string): Observable<CodigoDescricao[]> {
+    return this.http
+      .get<Pagina<CodigoDescricao>>(`${this.api}/compras/centrosCusto`, { params: { filial } })
+      .pipe(map((r) => r.items));
+  }
+
+  incluirSolicitacao(filial: string, itens: ItemSolicitacao[]): Observable<SolicitacaoIncluida> {
+    return this.http.post<SolicitacaoIncluida>(`${this.api}/compras/solicitacoes`, {
+      filial,
+      itens,
+    });
   }
 
   // --- Usuários do portal (perfil ADM) ---

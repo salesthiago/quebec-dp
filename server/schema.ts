@@ -29,8 +29,24 @@ CREATE TABLE IF NOT EXISTS portal_sessao (
 );
 CREATE INDEX IF NOT EXISTS portal_sessao_login ON portal_sessao (login);
 
--- Auditoria do portal: login, senha, cadastro de usuários e documentos
--- (DOC_LISTOU, DOC_ABRIU, DOC_ANEXOU, com alvo = filial/matrícula).
+-- Perfis criados na tela. O ADM é fixo no código (server/perfis.ts).
+CREATE SEQUENCE IF NOT EXISTS portal_perfil_seq;
+CREATE TABLE IF NOT EXISTS portal_perfil (
+  codigo        VARCHAR(10)  PRIMARY KEY,
+  descricao     VARCHAR(60)  NOT NULL,
+  permissoes    TEXT[]       NOT NULL DEFAULT '{}',
+  alterado_em   TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+  alterado_por  VARCHAR(25)  NOT NULL DEFAULT ''
+);
+CREATE UNIQUE INDEX IF NOT EXISTS portal_perfil_descricao ON portal_perfil (LOWER(descricao));
+-- O DP existia antes da tela de perfis, e há usuários nele
+INSERT INTO portal_perfil (codigo, descricao, permissoes)
+VALUES ('DP', 'Departamento Pessoal', '{FUNC_VER,DOC_VER,DOC_SENS,DOC_ANEXAR,SC_INCLUIR}')
+ON CONFLICT DO NOTHING;
+
+-- Auditoria do portal: login, senha, cadastro de usuários e de perfis, documentos
+-- (DOC_LISTOU, DOC_ABRIU, DOC_ANEXOU, com alvo = filial/matrícula) e
+-- solicitações de compra (SC_INCLUIU, com alvo = filial/número).
 CREATE TABLE IF NOT EXISTS portal_auditoria (
   id       BIGSERIAL    PRIMARY KEY,
   data     TIMESTAMPTZ  NOT NULL DEFAULT NOW(),

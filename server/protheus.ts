@@ -32,7 +32,14 @@ export class ProtheusIndisponivel extends Error {
 export async function chamarProtheus(
   metodo: 'GET' | 'POST',
   rota: string,
-  opcoes: { query?: URLSearchParams; corpo?: string; usuario: string; ip: string },
+  opcoes: {
+    /** Serviço WSRESTFUL do Protheus. Padrão: PortalDP. */
+    servico?: 'PortalDP' | 'PortalCompras';
+    query?: URLSearchParams;
+    corpo?: string;
+    usuario: string;
+    ip: string;
+  },
 ): Promise<RespostaProtheus> {
   const base = (process.env['PROTHEUS_REST_URL'] ?? '').replace(/\/+$/, '');
   const usuario = process.env['PROTHEUS_USER'] ?? '';
@@ -41,8 +48,9 @@ export async function chamarProtheus(
     throw new ProtheusIndisponivel(500, 'Integração com o Protheus sem configuração (PROTHEUS_*)');
   }
 
+  const servico = opcoes.servico ?? 'PortalDP';
   const qs = opcoes.query?.toString();
-  const url = `${base}/PortalDP/${rota}${qs ? `?${qs}` : ''}`;
+  const url = `${base}/${servico}/${rota}${qs ? `?${qs}` : ''}`;
   const headers: Record<string, string> = {
     Authorization: `Basic ${Buffer.from(`${usuario}:${senha}`).toString('base64')}`,
     tenantId: process.env['PROTHEUS_TENANT'] || '01',
@@ -74,10 +82,10 @@ export async function chamarProtheus(
       throw new ProtheusIndisponivel(502, 'O Protheus recusou o usuário de integração');
     }
     if (resp.status === 404 && !resp.headers.get('content-type')?.includes('json')) {
-      // 404 do próprio AppServer (página HTML), não do serviço: PORTALDP.PRW fora do
+      // 404 do próprio AppServer (página HTML), não do serviço: o fonte está fora do
       // RPO deste ambiente ou PROTHEUS_REST_URL errada
-      console.error('[protheus] 404 do AppServer em', rota, '- PortalDP não está publicado');
-      throw new ProtheusIndisponivel(502, 'O serviço PortalDP não está publicado no Protheus');
+      console.error('[protheus] 404 do AppServer em', rota, `- ${servico} não está publicado`);
+      throw new ProtheusIndisponivel(502, `O serviço ${servico} não está publicado no Protheus`);
     }
     return {
       status: resp.status,

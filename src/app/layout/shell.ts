@@ -52,10 +52,20 @@ export class Shell {
       permissao: 'FUNC_VER',
     },
     {
+      label: 'Solicitação de compra',
+      icon: 'an an-shopping-cart',
+      shortLabel: 'Compras',
+      link: '/solicitacao-compra',
+      permissao: 'SC_INCLUIR',
+    },
+    {
       label: 'Usuários do portal',
       icon: 'an an-users',
       shortLabel: 'Usuários',
-      link: '/usuarios',
+      subItems: [
+        { label: 'Usuários', link: '/usuarios' },
+        { label: 'Perfis', link: '/usuarios/perfis' },
+      ],
       permissao: 'ADM_USUARIOS',
     },
   ];

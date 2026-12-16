@@ -18,6 +18,7 @@ import {
 
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
+import { hoje } from '../../core/data';
 import { Documento, Funcionario, TipoDocumento } from '../../core/models';
 import { MAX_ARQUIVO, extensao, lerBase64, prepararArquivo } from './arquivo';
 
@@ -469,17 +470,6 @@ export class Documentos implements OnInit {
     this.enviarAcao.loading = sim;
     this.cancelarAcao.disabled = sim;
   }
-}
-
-/** Data local em AAAA-MM-DD (toISOString usaria UTC e viraria o dia à noite). */
-function hoje(somarDias = 0): string {
-  const d = new Date();
-  d.setDate(d.getDate() + somarDias);
-  return [
-    d.getFullYear(),
-    String(d.getMonth() + 1).padStart(2, '0'),
-    String(d.getDate()).padStart(2, '0'),
-  ].join('-');
 }
 
 function situacaoValidade(validade: string): string {

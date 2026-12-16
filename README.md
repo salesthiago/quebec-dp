@@ -3,7 +3,7 @@
 Angular 22 com PO UI 22 no front, e um backend em Node (TypeScript) com o banco do portal em PostgreSQL.
 
 ```
-Navegador ──(X-Portal-Token)──▶ backend do portal ──(Basic usuário técnico + tenantId + X-Portal-User)──▶ REST Protheus (PortalDP)
+Navegador ──(X-Portal-Token)──▶ backend do portal ──(Basic usuário técnico + tenantId + X-Portal-User)──▶ REST Protheus (PortalDP, PortalCompras)
                                       │
                                       └── PostgreSQL do portal: usuários, senhas, sessões, auditoria
 ```
@@ -14,33 +14,35 @@ Navegador ──(X-Portal-Token)──▶ backend do portal ──(Basic usuári
 
 ## Estrutura
 
-| Pasta                   | O que é                                                                    |
-| ----------------------- | -------------------------------------------------------------------------- |
-| `src/`                  | Angular (telas)                                                            |
-| `server/app.ts`         | Backend: rotas, login, usuários e repasse ao Protheus                      |
-| `server/perfis.ts`      | Perfis e permissões (ADM e DP). Para criar um perfil, inclua uma linha ali |
-| `server/schema.ts`      | Tabelas do banco. São criadas sozinhas na primeira chamada                 |
-| `server/protheus.ts`    | Chamada ao REST do Protheus com o usuário técnico                          |
-| `server/dev.ts`         | Servidor local do backend (`npm run api`)                                  |
-| `server/criar-admin.ts` | Cria o primeiro administrador (`npm run criar-admin`)                      |
-| `api/portal.ts`         | Entrada do backend na Vercel                                               |
+| Pasta                   | O que é                                                            |
+| ----------------------- | ------------------------------------------------------------------ |
+| `src/`                  | Angular (telas)                                                    |
+| `server/app.ts`         | Backend: rotas, login, usuários e repasse ao Protheus              |
+| `server/perfis.ts`      | Permissões, perfil ADM (fixo) e leitura dos perfis criados na tela |
+| `server/schema.ts`      | Tabelas do banco. São criadas sozinhas na primeira chamada         |
+| `server/protheus.ts`    | Chamada ao REST do Protheus com o usuário técnico                  |
+| `server/dev.ts`         | Servidor local do backend (`npm run api`)                          |
+| `server/criar-admin.ts` | Cria o primeiro administrador (`npm run criar-admin`)              |
+| `api/portal.ts`         | Entrada do backend na Vercel                                       |
 
 ## Rotas do backend (`/api/v1/...`)
 
-| Método           | Rota             | Quem pode      | Vai ao Protheus?                                           |
-| ---------------- | ---------------- | -------------- | ---------------------------------------------------------- |
-| POST             | `auth/login`     | todos          | não                                                        |
-| POST             | `auth/logout`    | logado         | não                                                        |
-| GET              | `auth/me`        | logado         | não                                                        |
-| POST             | `auth/senha`     | logado         | não                                                        |
-| GET              | `perfis`         | `ADM_USUARIOS` | não                                                        |
-| GET / POST / PUT | `usuarios`       | `ADM_USUARIOS` | não                                                        |
-| GET              | `filiais`        | logado         | sim; o backend filtra as filiais do usuário                |
-| GET              | `funcionarios`   | `FUNC_VER`     | sim; o backend restringe o filtro `filial`                 |
-| GET              | `tiposDocumento` | logado         | sim                                                        |
-| GET              | `documentos`     | `DOC_VER`      | sim; confere a filial e, sem `DOC_SENS`, tira os sensíveis |
-| GET              | `arquivo`        | `DOC_VER`      | sim; idem, e devolve o arquivo em bytes                    |
-| POST             | `documentos`     | `DOC_ANEXAR`   | sim; o backend confere a filial do corpo                   |
+| Método           | Rota                                                           | Quem pode      | Vai ao Protheus?                                                                        |
+| ---------------- | -------------------------------------------------------------- | -------------- | --------------------------------------------------------------------------------------- |
+| POST             | `auth/login`                                                   | todos          | não                                                                                     |
+| POST             | `auth/logout`                                                  | logado         | não                                                                                     |
+| GET              | `auth/me`                                                      | logado         | não                                                                                     |
+| POST             | `auth/senha`                                                   | logado         | não                                                                                     |
+| GET / POST / PUT | `perfis`                                                       | `ADM_USUARIOS` | não                                                                                     |
+| GET / POST / PUT | `usuarios`                                                     | `ADM_USUARIOS` | não                                                                                     |
+| GET              | `filiais`                                                      | logado         | sim; o backend filtra as filiais do usuário                                             |
+| GET              | `funcionarios`                                                 | `FUNC_VER`     | sim; o backend restringe o filtro `filial`                                              |
+| GET              | `tiposDocumento`                                               | logado         | sim                                                                                     |
+| GET              | `documentos`                                                   | `DOC_VER`      | sim; confere a filial e, sem `DOC_SENS`, tira os sensíveis                              |
+| GET              | `arquivo`                                                      | `DOC_VER`      | sim; idem, e devolve o arquivo em bytes                                                 |
+| POST             | `documentos`                                                   | `DOC_ANEXAR`   | sim; o backend confere a filial do corpo                                                |
+| GET              | `compras/produtos`, `compras/armazens`, `compras/centrosCusto` | `SC_INCLUIR`   | sim (`PortalCompras`); confere a filial                                                 |
+| POST             | `compras/solicitacoes`                                         | `SC_INCLUIR`   | sim (`PortalCompras`); confere a filial e põe o nome do usuário logado como solicitante |
 
 Regras de segurança:
 
@@ -49,9 +51,10 @@ Regras de segurança:
 - 5 senhas erradas seguidas bloqueiam o usuário até um administrador desbloquear;
 - a senha criada pelo administrador é provisória, e a troca é obrigatória no primeiro acesso;
 - inativar ou resetar a senha derruba as sessões abertas do usuário;
-- o administrador não consegue inativar a si mesmo nem tirar o próprio perfil de administrador.
+- o administrador não consegue inativar a si mesmo nem tirar o próprio perfil de administrador;
+- os perfis ficam na tabela `portal_perfil`, e só o ADM cria ou altera. O perfil ADM é fixo no código. Uma mudança de permissão vale na chamada seguinte do usuário; o menu dele se atualiza ao recarregar a página.
 
-A tabela `portal_auditoria` registra os logins, as trocas de senha, as mudanças no cadastro de usuários e quem listou, abriu ou anexou documentos de cada funcionário (`DOC_LISTOU`, `DOC_ABRIU`, `DOC_ANEXOU`).
+A tabela `portal_auditoria` registra os logins, as trocas de senha, as mudanças no cadastro de usuários e quem listou, abriu ou anexou documentos de cada funcionário (`DOC_LISTOU`, `DOC_ABRIU`, `DOC_ANEXOU`) e as solicitações de compra (`SC_INCLUIU`).
 
 ## Telas
 
@@ -61,7 +64,9 @@ A tabela `portal_auditoria` registra os logins, as trocas de senha, as mudanças
 | `/` (início)                                    | logado                               |
 | `/funcionarios`                                 | `FUNC_VER`                           |
 | `/funcionarios/:filial/:matricula` (documentos) | `DOC_VER`; anexar exige `DOC_ANEXAR` |
+| `/solicitacao-compra`                           | `SC_INCLUIR`                         |
 | `/usuarios` (cadastro de usuários)              | `ADM_USUARIOS`                       |
+| `/usuarios/perfis`                              | `ADM_USUARIOS`                       |
 
 O menu esconde o que o perfil não pode acessar, mas quem barra de verdade é o backend.
 Para incluir um módulo novo, a rota vai em `src/app/app.routes.ts` (com `permissaoGuard`), o item de menu em `src/app/layout/shell.ts`, e a rota do backend em `server/app.ts`.
