@@ -16,7 +16,6 @@ import {
   PoTableColumn,
   PoTableModule,
   PoTagModule,
-  PoTagType,
 } from '@po-ui/ng-components';
 import { forkJoin } from 'rxjs';
 
@@ -48,13 +47,15 @@ const LOGIN_VALIDO = /^[a-z0-9._-]{3,25}$/;
   providers: [DatePipe],
   template: `
     <po-page-default p-title="Usuários do portal" [p-actions]="acoesPagina">
-      <po-table
-        [p-columns]="colunas"
-        [p-items]="linhas()"
-        [p-actions]="acoesLinha"
-        [p-loading]="carregando()"
-        p-striped
-      />
+      <section class="pq-cartao">
+        <po-table
+          [p-columns]="colunas"
+          [p-items]="linhas()"
+          [p-actions]="acoesLinha"
+          [p-loading]="carregando()"
+          [p-hide-columns-manager]="true"
+        />
+      </section>
     </po-page-default>
 
     <!-- Inclusão / alteração -->
@@ -105,7 +106,7 @@ const LOGIN_VALIDO = /^[a-z0-9._-]{3,25}$/;
         @if (permissoesDoPerfil().length) {
           <div class="po-md-12 perms">
             @for (p of permissoesDoPerfil(); track p) {
-              <po-tag [p-value]="p" [p-type]="tagInfo" />
+              <po-tag [p-value]="p" p-color="#eef1e9" p-text-color="#37472f" />
             }
           </div>
         }
@@ -148,7 +149,7 @@ const LOGIN_VALIDO = /^[a-z0-9._-]{3,25}$/;
             p-required
             [(ngModel)]="form.senha"
           />
-          <div class="po-md-3 botao-campo">
+          <div class="po-md-3 pq-botao-campo">
             <po-button
               p-label="Gerar senha"
               p-icon="an an-arrows-clockwise"
@@ -158,7 +159,7 @@ const LOGIN_VALIDO = /^[a-z0-9._-]{3,25}$/;
         }
 
         @if (erroForm()) {
-          <p class="po-md-12 erro" role="alert">{{ erroForm() }}</p>
+          <p class="po-md-12 pq-erro" role="alert">{{ erroForm() }}</p>
         }
       </form>
     </po-modal>
@@ -185,7 +186,7 @@ const LOGIN_VALIDO = /^[a-z0-9._-]{3,25}$/;
           p-required
           [(ngModel)]="novaSenha"
         />
-        <div class="po-md-4 botao-campo">
+        <div class="po-md-4 pq-botao-campo">
           <po-button
             p-label="Gerar senha"
             p-icon="an an-arrows-clockwise"
@@ -194,7 +195,7 @@ const LOGIN_VALIDO = /^[a-z0-9._-]{3,25}$/;
         </div>
       </div>
       @if (erroSenha()) {
-        <p class="erro" role="alert">{{ erroSenha() }}</p>
+        <p class="pq-erro" role="alert">{{ erroSenha() }}</p>
       }
     </po-modal>
   `,
@@ -202,14 +203,8 @@ const LOGIN_VALIDO = /^[a-z0-9._-]{3,25}$/;
     .perms {
       display: flex;
       flex-wrap: wrap;
-      gap: 4px;
-      margin-bottom: 12px;
-    }
-    .botao-campo {
-      padding-top: 28px;
-    }
-    .erro {
-      color: var(--color-feedback-negative-base, #be3e37);
+      gap: 6px;
+      margin-bottom: 16px;
     }
   `,
 })
@@ -237,7 +232,6 @@ export class Usuarios implements OnInit {
   novaSenha = '';
 
   readonly gerarSenha = gerarSenhaProvisoria;
-  readonly tagInfo = PoTagType.Info;
 
   // --- Listas ---
   readonly opcoesPerfil = computed<PoSelectOption[]>(() =>
@@ -262,7 +256,7 @@ export class Usuarios implements OnInit {
   readonly colunas: PoTableColumn[] = [
     { property: 'login', label: 'Login', width: '140px' },
     { property: 'nome', label: 'Nome' },
-    { property: 'perfilDescricao', label: 'Perfil', width: '190px' },
+    { property: 'perfilDescricao', label: 'Perfil', width: '230px' },
     { property: 'filiaisTexto', label: 'Filiais' },
     {
       property: 'status',
@@ -270,13 +264,13 @@ export class Usuarios implements OnInit {
       type: 'label',
       width: '170px',
       labels: [
-        { value: 'ATIVO', label: 'Ativo', color: 'color-11' },
-        { value: 'TROCA', label: 'Senha provisória', color: 'color-08' },
-        { value: 'BLOQUEADO', label: 'Bloqueado', color: 'color-07' },
-        { value: 'INATIVO', label: 'Inativo', color: 'color-04' },
+        { value: 'ATIVO', label: 'Ativo', color: '#e6f2c8', textColor: '#37472f' },
+        { value: 'TROCA', label: 'Senha provisória', color: '#fdf0cf', textColor: '#664b00' },
+        { value: 'BLOQUEADO', label: 'Bloqueado', color: '#f9e0dd', textColor: '#8a231b' },
+        { value: 'INATIVO', label: 'Inativo', color: '#e8ebe4', textColor: '#4b5148' },
       ],
     },
-    { property: 'ultimoAcessoTexto', label: 'Último acesso', width: '150px' },
+    { property: 'ultimoAcessoTexto', label: 'Último acesso', width: '175px' },
   ];
 
   readonly acoesPagina: PoPageAction[] = [

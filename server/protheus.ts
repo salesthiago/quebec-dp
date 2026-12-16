@@ -6,7 +6,13 @@
  * Variáveis: PROTHEUS_REST_URL (ex.: http://servidor:8086/rest), PROTHEUS_USER,
  * PROTHEUS_PASSWORD, PROTHEUS_TENANT (padrão 01).
  */
-const TIMEOUT_MS = 25_000;
+/** Prazo total, com as novas tentativas (a função da Vercel morre em 30 s). */
+const PRAZO_MS = 25_000;
+/**
+ * 5xx e o 403 "sem acesso a empresa/filial" são intermitentes neste REST (thread
+ * que não montou o ambiente); o cliente do BI no Databricks também tenta de novo.
+ */
+const ESPERAS_MS = [500, 1_500, 3_000];
 
 export interface RespostaProtheus {
   status: number;
@@ -46,17 +52,32 @@ export async function chamarProtheus(
   if (opcoes.ip) headers['X-Forwarded-For'] = opcoes.ip;
   if (opcoes.corpo !== undefined) headers['Content-Type'] = 'application/json';
 
+  const prazo = AbortSignal.timeout(PRAZO_MS);
+  const inicio = Date.now();
+  const chamar = () => fetch(url, { method: metodo, headers, body: opcoes.corpo, signal: prazo });
+
   try {
-    const resp = await fetch(url, {
-      method: metodo,
-      headers,
-      body: opcoes.corpo,
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
+    let resp = await chamar();
+    // Só GET: repetir um POST poderia gravar o documento duas vezes
+    for (const espera of metodo === 'GET' ? ESPERAS_MS : []) {
+      if (!(await transitorio(resp)) || Date.now() - inicio + espera > PRAZO_MS / 2) break;
+      await new Promise((r) => setTimeout(r, espera));
+      resp = await chamar();
+    }
+    if (resp.status >= 500) {
+      const motivo = (await resp.clone().text()).slice(0, 500);
+      console.error('[protheus]', resp.status, 'em', rota, motivo);
+    }
     if (resp.status === 401) {
       // Basic recusado: problema de configuração, não do usuário do portal
       console.error('[protheus] 401 do AppServer: confira PROTHEUS_USER/PROTHEUS_PASSWORD');
       throw new ProtheusIndisponivel(502, 'O Protheus recusou o usuário de integração');
+    }
+    if (resp.status === 404 && !resp.headers.get('content-type')?.includes('json')) {
+      // 404 do próprio AppServer (página HTML), não do serviço: PORTALDP.PRW fora do
+      // RPO deste ambiente ou PROTHEUS_REST_URL errada
+      console.error('[protheus] 404 do AppServer em', rota, '- PortalDP não está publicado');
+      throw new ProtheusIndisponivel(502, 'O serviço PortalDP não está publicado no Protheus');
     }
     return {
       status: resp.status,
@@ -72,4 +93,9 @@ export async function chamarProtheus(
       timeout ? 'O Protheus demorou para responder' : 'Protheus indisponível',
     );
   }
+}
+
+async function transitorio(resp: Response): Promise<boolean> {
+  if (resp.status >= 500) return true;
+  return resp.status === 403 && /empresa/i.test(await resp.clone().text());
 }

@@ -3,7 +3,6 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import {
   PoButtonModule,
-  PoContainerModule,
   PoFieldModule,
   PoNotificationService,
   PoPageModule,
@@ -15,10 +14,10 @@ import { validarSenha } from '../../core/senha';
 
 @Component({
   selector: 'app-trocar-senha',
-  imports: [FormsModule, PoPageModule, PoContainerModule, PoFieldModule, PoButtonModule],
+  imports: [FormsModule, PoPageModule, PoFieldModule, PoButtonModule],
   template: `
     <po-page-default p-title="Trocar senha">
-      <po-container class="troca">
+      <section class="pq-cartao troca">
         @if (obrigatoria()) {
           <p class="troca__aviso">
             Você está usando uma senha provisória. Crie a sua senha para continuar.
@@ -41,7 +40,7 @@ import { validarSenha } from '../../core/senha';
           />
 
           @if (erro()) {
-            <p class="troca__erro" role="alert">{{ erro() }}</p>
+            <p class="pq-erro" role="alert">{{ erro() }}</p>
           }
 
           <div class="troca__acoes">
@@ -56,24 +55,25 @@ import { validarSenha } from '../../core/senha';
             }
           </div>
         </form>
-      </po-container>
+      </section>
     </po-page-default>
   `,
   styles: `
     .troca {
-      display: block;
       max-width: 480px;
     }
     .troca__aviso {
-      margin: 0 0 16px;
-    }
-    .troca__erro {
-      color: var(--color-feedback-negative-base, #be3e37);
+      margin: 0 0 20px;
+      padding: 12px 16px;
+      border-radius: var(--pq-raio-campo);
+      background: var(--pq-limao-claro);
+      color: var(--pq-musgo-escuro);
+      line-height: 1.5;
     }
     .troca__acoes {
       display: flex;
       gap: 8px;
-      margin-top: 8px;
+      margin-top: 12px;
     }
   `,
 })

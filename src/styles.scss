@@ -1,4 +1,7 @@
-/* Estilos globais. O tema vem da PO UI (po-theme-default, no angular.json). */
+/* Base: po-theme-default (angular.json). A marca Quebec entra por cima. */
+@use 'styles/tokens';
+@use 'styles/po-ui';
+
 html,
 body {
   height: 100%;

@@ -26,7 +26,13 @@ interface ItemMenu extends PoMenuItem {
         [p-profile]="perfil()"
         [p-profile-actions]="acoesPerfil"
       />
-      <po-menu [p-menus]="menus()" [p-filter]="false" />
+      <po-menu
+        [p-menus]="menus()"
+        [p-filter]="false"
+        p-logo="marca/quebec-ambiental.png"
+        p-short-logo="marca/simbolo.png"
+        p-logo-alt="Quebec Ambiental"
+      />
       <router-outlet />
     </div>
   `,
@@ -37,7 +43,7 @@ export class Shell {
 
   // Novos módulos: inclua aqui com a permissão que libera o item
   private readonly todosMenus: ItemMenu[] = [
-    { label: 'Início', icon: 'an an-house', shortLabel: 'Início', link: '/' },
+    { label: 'Início', icon: 'an an-house', shortLabel: 'Início', link: '/inicio' },
     {
       label: 'Funcionários',
       icon: 'an an-identification-card',

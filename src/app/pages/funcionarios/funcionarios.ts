@@ -20,13 +20,15 @@ interface LinhaFuncionario extends Funcionario {
 }
 
 const TAMANHO_PAGINA = 30;
+/** O po-select não mostra opção de valor vazio; por isso "todas" tem um código próprio. */
+const TODAS_FILIAIS = '*';
 
 @Component({
   selector: 'app-funcionarios',
   imports: [FormsModule, PoPageModule, PoFieldModule, PoButtonModule, PoTableModule],
   template: `
     <po-page-default p-title="Funcionários">
-      <form class="po-row filtros" (ngSubmit)="buscar()">
+      <form class="po-row pq-cartao" (ngSubmit)="buscar()">
         <po-input
           class="po-md-5"
           name="busca"
@@ -50,7 +52,7 @@ const TAMANHO_PAGINA = 30;
           [ngModel]="filtro.situacao"
           (ngModelChange)="filtro.situacao = $event"
         />
-        <div class="po-md-2 filtros__botao">
+        <div class="po-md-2 pq-botao-campo">
           <po-button
             p-label="Buscar"
             p-kind="primary"
@@ -60,28 +62,39 @@ const TAMANHO_PAGINA = 30;
         </div>
       </form>
 
-      @if (total() !== null) {
-        <p class="total">{{ total() }} funcionário(s) encontrado(s)</p>
-      }
+      <section class="pq-cartao">
+        @if (total() !== null) {
+          <p class="total">
+            <strong>{{ total() }}</strong>
+            {{ total() === 1 ? 'funcionário encontrado' : 'funcionários encontrados' }}
+          </p>
+        }
 
-      <po-table
-        [p-columns]="colunas"
-        [p-items]="itens()"
-        [p-loading]="carregando()"
-        [p-show-more-disabled]="!temMais()"
-        [p-hide-columns-manager]="false"
-        p-striped
-        (p-show-more)="carregarMais()"
-      />
+        <po-table
+          [p-columns]="colunas"
+          [p-items]="itens()"
+          [p-loading]="carregando()"
+          [p-show-more-disabled]="!temMais()"
+          [p-hide-columns-manager]="false"
+          (p-show-more)="carregarMais()"
+        />
+      </section>
     </po-page-default>
   `,
   styles: `
-    .filtros__botao {
-      padding-top: 28px;
+    .po-row {
+      margin-left: 0;
+      margin-right: 0;
+      padding-left: 12px;
+      padding-right: 12px;
     }
+    /* divide a linha com o botão de colunas da tabela */
     .total {
-      margin: 0 0 8px;
-      color: var(--color-neutral-dark-70, #555);
+      margin: 8px 0 -32px;
+      color: var(--pq-grafite);
+    }
+    .total strong {
+      color: var(--pq-musgo);
     }
   `,
 })
@@ -89,7 +102,7 @@ export class Funcionarios implements OnInit {
   readonly tipoSubmit = PoButtonType.Submit;
   private readonly api = inject(ApiService);
 
-  filtro: FiltroFuncionarios = { busca: '', filial: '', situacao: 'ATIVO' };
+  filtro: FiltroFuncionarios = { busca: '', filial: TODAS_FILIAIS, situacao: 'ATIVO' };
   private pagina = 1;
 
   readonly itens = signal<LinhaFuncionario[]>([]);
@@ -97,7 +110,7 @@ export class Funcionarios implements OnInit {
   readonly temMais = signal(false);
   readonly total = signal<number | null>(null);
   readonly opcoesFilial = signal<PoSelectOption[]>([
-    { label: 'Todas as minhas filiais', value: '' },
+    { label: 'Todas as minhas filiais', value: TODAS_FILIAIS },
   ]);
 
   readonly opcoesSituacao: PoSelectOption[] = [
@@ -112,31 +125,34 @@ export class Funcionarios implements OnInit {
     { property: 'filial', label: 'Filial', width: '80px' },
     { property: 'matricula', label: 'Matrícula', width: '100px' },
     { property: 'nome', label: 'Nome' },
-    { property: 'cpf', label: 'CPF', width: '140px' },
-    { property: 'funcaoDescricao', label: 'Função' },
-    { property: 'centroCustoDescricao', label: 'Centro de custo' },
-    { property: 'admissao', label: 'Admissão', type: 'date', width: '110px' },
     {
       property: 'situacaoDescricao',
       label: 'Situação',
       type: 'label',
       width: '120px',
       labels: [
-        { value: 'Ativo', label: 'Ativo', color: 'color-11' },
-        { value: 'Afastado', label: 'Afastado', color: 'color-08' },
-        { value: 'Ferias', label: 'Férias', color: 'color-02' },
-        { value: 'Transferido', label: 'Transferido', color: 'color-05' },
-        { value: 'Demitido', label: 'Demitido', color: 'color-07' },
+        { value: 'Ativo', label: 'Ativo', color: '#e6f2c8', textColor: '#37472f' },
+        { value: 'Afastado', label: 'Afastado', color: '#fdf0cf', textColor: '#664b00' },
+        { value: 'Ferias', label: 'Férias', color: '#dfeaf5', textColor: '#1f4668' },
+        { value: 'Transferido', label: 'Transferido', color: '#ece6f4', textColor: '#4d3570' },
+        { value: 'Demitido', label: 'Demitido', color: '#f9e0dd', textColor: '#8a231b' },
       ],
     },
+    { property: 'cpf', label: 'CPF', width: '140px' },
+    { property: 'funcaoDescricao', label: 'Função' },
+    { property: 'centroCustoDescricao', label: 'Centro de custo' },
+    { property: 'admissao', label: 'Admissão', type: 'date', width: '110px' },
   ];
 
   ngOnInit(): void {
-    this.api.filiais().subscribe((filiais) => {
-      this.opcoesFilial.set([
-        { label: 'Todas as minhas filiais', value: '' },
-        ...filiais.map((f) => ({ label: `${f.codigo} - ${f.nome}`, value: f.codigo })),
-      ]);
+    this.api.filiais().subscribe({
+      next: (filiais) =>
+        this.opcoesFilial.set([
+          { label: 'Todas as minhas filiais', value: TODAS_FILIAIS },
+          ...filiais.map((f) => ({ label: `${f.codigo} - ${f.nome}`, value: f.codigo })),
+        ]),
+      // a mensagem já aparece pelo interceptor; a busca segue sem o filtro
+      error: () => undefined,
     });
     this.buscar();
   }
@@ -158,6 +174,7 @@ export class Funcionarios implements OnInit {
       .funcionarios({
         ...this.filtro,
         busca: this.filtro.busca?.trim(),
+        filial: this.filtro.filial === TODAS_FILIAIS ? '' : this.filtro.filial,
         page: this.pagina,
         pageSize: TAMANHO_PAGINA,
       })

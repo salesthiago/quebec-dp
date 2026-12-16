@@ -14,8 +14,9 @@ export const routes: Routes = [
     canActivateChild: [authGuard],
     loadComponent: () => import('./layout/shell').then((m) => m.Shell),
     children: [
+      { path: '', pathMatch: 'full', redirectTo: 'inicio' },
       {
-        path: '',
+        path: 'inicio',
         loadComponent: () => import('./pages/inicio/inicio').then((m) => m.Inicio),
       },
       {

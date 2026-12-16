@@ -1,12 +1,13 @@
 import { Component, computed, inject } from '@angular/core';
-import { Router } from '@angular/router';
-import { PoPageModule, PoWidgetModule } from '@po-ui/ng-components';
+import { RouterLink } from '@angular/router';
+import { PoPageModule } from '@po-ui/ng-components';
 
 import { AuthService } from '../../core/auth.service';
 import { Permissao } from '../../core/models';
 
 interface Atalho {
   titulo: string;
+  icone: string;
   texto: string;
   link: string;
   permissao: Permissao;
@@ -14,39 +15,131 @@ interface Atalho {
 
 @Component({
   selector: 'app-inicio',
-  imports: [PoPageModule, PoWidgetModule],
+  imports: [PoPageModule, RouterLink],
   template: `
     <po-page-default [p-title]="saudacao()">
-      <div class="po-row">
+      <nav class="modulos" aria-label="Módulos">
         @for (a of atalhos(); track a.link) {
-          <po-widget
-            class="po-md-6 po-lg-4"
-            [p-title]="a.titulo"
-            p-primary-label="Abrir"
-            (p-primary-action)="abrir(a.link)"
-          >
-            <p>{{ a.texto }}</p>
-          </po-widget>
+          <a class="modulo" [routerLink]="a.link">
+            <span class="modulo__icone"><i [class]="a.icone" aria-hidden="true"></i></span>
+            <span class="modulo__titulo">{{ a.titulo }}</span>
+            <span class="modulo__texto">{{ a.texto }}</span>
+          </a>
         } @empty {
-          <p class="po-md-12">Seu perfil ainda não tem módulos liberados.</p>
+          <p>Seu perfil ainda não tem módulos liberados.</p>
         }
-      </div>
+      </nav>
+
+      @if (usuario(); as u) {
+        <section class="pq-cartao acesso">
+          <h2>Seu acesso</h2>
+          <dl>
+            <div>
+              <dt>Usuário</dt>
+              <dd>{{ u.login }}</dd>
+            </div>
+            <div>
+              <dt>Perfil</dt>
+              <dd>{{ u.perfilDescricao }}</dd>
+            </div>
+            <div>
+              <dt>Filiais</dt>
+              <dd>{{ u.todasFiliais ? 'Todas' : u.filiais.join(', ') }}</dd>
+            </div>
+          </dl>
+        </section>
+      }
     </po-page-default>
+  `,
+  styles: `
+    .modulos {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 380px));
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+    .modulo {
+      display: grid;
+      align-content: start;
+      gap: 8px;
+      padding: 24px;
+      background: var(--pq-superficie);
+      border: 1px solid var(--pq-linha);
+      border-radius: var(--pq-raio);
+      box-shadow: var(--pq-sombra);
+      color: inherit;
+      text-decoration: none;
+      transition:
+        border-color 0.15s,
+        background-color 0.15s;
+    }
+    .modulo:hover {
+      border-color: var(--pq-folha);
+      background: var(--pq-limao-sutil);
+    }
+    .modulo:focus-visible {
+      outline: 3px solid var(--pq-folha);
+      outline-offset: 2px;
+    }
+    .modulo__icone {
+      display: grid;
+      place-items: center;
+      width: 48px;
+      height: 48px;
+      margin-bottom: 8px;
+      border-radius: 50%;
+      background: var(--pq-limao);
+      color: var(--pq-musgo-escuro);
+      font-size: 24px;
+    }
+    .modulo__titulo {
+      font-size: 1.125rem;
+      font-weight: 600;
+      color: var(--pq-musgo);
+    }
+    .modulo__texto {
+      line-height: 1.5;
+      color: var(--pq-grafite);
+    }
+    .acesso {
+      max-width: 776px;
+    }
+    .acesso h2 {
+      margin: 0 0 12px;
+      font-size: 1rem;
+      color: var(--pq-musgo);
+    }
+    .acesso dl {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px 48px;
+      margin: 0;
+    }
+    .acesso dt {
+      font-size: 0.8125rem;
+      color: var(--pq-grafite);
+    }
+    .acesso dd {
+      margin: 2px 0 0;
+      font-weight: 600;
+    }
   `,
 })
 export class Inicio {
   private readonly auth = inject(AuthService);
-  private readonly router = inject(Router);
+  readonly usuario = this.auth.usuario;
 
   private readonly todos: Atalho[] = [
     {
       titulo: 'Funcionários',
+      icone: 'an an-identification-card',
       texto: 'Busca de funcionários por nome, matrícula, CPF e filial.',
       link: '/funcionarios',
       permissao: 'FUNC_VER',
     },
     {
       titulo: 'Usuários do portal',
+      icone: 'an an-users',
       texto: 'Cadastro de usuários, perfis, filiais, reset de senha e desbloqueio.',
       link: '/usuarios',
       permissao: 'ADM_USUARIOS',
@@ -62,8 +155,4 @@ export class Inicio {
     const nome = (this.auth.usuario()?.nome ?? '').split(' ')[0];
     return nome ? `Olá, ${nome}` : 'Bem-vindo';
   });
-
-  abrir(link: string): void {
-    this.router.navigate([link]);
-  }
 }

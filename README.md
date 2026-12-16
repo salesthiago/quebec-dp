@@ -89,3 +89,10 @@ npm start                      # em outro terminal: http://localhost:4200
 - A chamada Vercel → Protheus é **HTTP puro**: a senha do usuário técnico e os dados do DP trafegam sem criptografia até a AWS. Use o ambiente de teste do Protheus.
 - A Vercel sai por IPs variáveis, então a porta 8086 precisa continuar aberta para a internet.
 - O corpo de uma requisição a uma função da Vercel vai até **4,5 MB**: o upload de documentos acima de ~3 MB não passa. Não afeta o login nem o cadastro.
+
+## Identidade visual
+
+- `src/styles/_tokens.scss`: cores, raios, sombra e fonte da marca (variáveis `--pq-*`). Mude aqui primeiro.
+- `src/styles/_po-ui.scss`: aplica os tokens na PO UI e define `.pq-cartao`, `.pq-erro` e `.pq-botao-campo`.
+- `public/marca/`: logo e símbolo. O logo tem só 150x50 px; não amplie. Se a empresa tiver o vetor (SVG), substitua.
+- O limão `--pq-limao` é para fundo e destaque. Não use em texto sobre branco (contraste baixo).
