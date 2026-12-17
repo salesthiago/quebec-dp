@@ -134,6 +134,56 @@ export interface SolicitacaoIncluida {
   itens: number;
 }
 
+/** Situação do item (PORTALSC.PRW, xSqlSit). ANDAMENTO: itens da SC em situações diferentes. */
+export type SituacaoSC =
+  | 'BLOQUEADA'
+  | 'REJEITADA'
+  | 'LIBERADA'
+  | 'COTACAO'
+  | 'PARCIAL'
+  | 'PEDIDO_APROVACAO'
+  | 'PEDIDO'
+  | 'RECEBIDA'
+  | 'ELIMINADA'
+  | 'ANDAMENTO';
+
+/** Linha do acompanhamento: uma por solicitação. */
+export interface Solicitacao {
+  filial: string;
+  numero: string;
+  emissao: string;
+  /** A mais próxima entre os itens. */
+  necessidade: string;
+  solicitante: string;
+  itens: number;
+  /** Descrição do primeiro item. */
+  produto: string;
+  situacao: SituacaoSC;
+}
+
+export interface SolicitacaoDetalhe {
+  filial: string;
+  numero: string;
+  emissao: string;
+  solicitante: string;
+  itens: ItemDetalhe[];
+}
+
+export interface ItemDetalhe extends CodigoDescricao {
+  item: string;
+  unidade: string;
+  quantidade: number;
+  armazem: string;
+  necessidade: string;
+  centroCusto: CodigoDescricao;
+  situacao: SituacaoSC;
+  comprador: string;
+  /** Número do pedido de compra; vazio se ainda não virou pedido. */
+  pedido: string;
+  previsao: string;
+  recebido: number;
+}
+
 /** Formato de lista da API (padrão PO UI). */
 export interface Pagina<T> {
   items: T[];

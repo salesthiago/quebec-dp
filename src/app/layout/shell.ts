@@ -11,8 +11,10 @@ import {
 import { AuthService } from '../core/auth.service';
 import { Permissao } from '../core/models';
 
-interface ItemMenu extends PoMenuItem {
-  permissao?: Permissao;
+interface ItemMenu extends Omit<PoMenuItem, 'subItems'> {
+  /** Basta uma delas. Sem permissão: aparece para todos. */
+  permissoes?: Permissao[];
+  subItems?: ItemMenu[];
 }
 
 /** Estrutura das telas logadas: barra superior, menu lateral e conteúdo. */
@@ -49,14 +51,21 @@ export class Shell {
       icon: 'an an-identification-card',
       shortLabel: 'Func.',
       link: '/funcionarios',
-      permissao: 'FUNC_VER',
+      permissoes: ['FUNC_VER'],
     },
     {
-      label: 'Solicitação de compra',
+      label: 'Compras',
       icon: 'an an-shopping-cart',
       shortLabel: 'Compras',
-      link: '/solicitacao-compra',
-      permissao: 'SC_INCLUIR',
+      subItems: [
+        { label: 'Nova solicitação', link: '/solicitacao-compra', permissoes: ['SC_INCLUIR'] },
+        {
+          label: 'Acompanhar',
+          link: '/solicitacoes-compra',
+          permissoes: ['SC_VER', 'SC_VER_PROPRIAS'],
+        },
+      ],
+      permissoes: ['SC_INCLUIR', 'SC_VER', 'SC_VER_PROPRIAS'],
     },
     {
       label: 'Usuários do portal',
@@ -66,7 +75,7 @@ export class Shell {
         { label: 'Usuários', link: '/usuarios' },
         { label: 'Perfis', link: '/usuarios/perfis' },
       ],
-      permissao: 'ADM_USUARIOS',
+      permissoes: ['ADM_USUARIOS'],
     },
   ];
 
@@ -77,9 +86,7 @@ export class Shell {
         { label: 'Trocar senha', icon: 'an an-key', shortLabel: 'Senha', link: '/trocar-senha' },
       ];
     }
-    return this.todosMenus
-      .filter((m) => !m.permissao || u?.permissoes.includes(m.permissao))
-      .map(({ permissao: _p, ...item }) => item);
+    return liberados(this.todosMenus, u?.permissoes ?? []);
   });
 
   readonly perfil = computed<PoToolbarProfile>(() => {
@@ -101,4 +108,12 @@ export class Shell {
       action: () => this.auth.logout(),
     },
   ];
+}
+
+function liberados(itens: ItemMenu[], perms: Permissao[]): PoMenuItem[] {
+  return itens
+    .filter((m) => !m.permissoes || m.permissoes.some((p) => perms.includes(p)))
+    .map(({ permissoes: _p, subItems, ...item }) =>
+      subItems ? { ...item, subItems: liberados(subItems, perms) } : item,
+    );
 }

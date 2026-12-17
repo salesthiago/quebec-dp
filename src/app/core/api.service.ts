@@ -14,6 +14,8 @@ import {
   Perfil,
   PerfilForm,
   Produto,
+  Solicitacao,
+  SolicitacaoDetalhe,
   SolicitacaoIncluida,
   TipoDocumento,
   Usuario,
@@ -24,6 +26,16 @@ export interface FiltroFuncionarios {
   busca?: string;
   filial?: string;
   situacao?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface FiltroSolicitacoes {
+  busca?: string;
+  filial?: string;
+  situacao?: string;
+  /** Emissão a partir de (AAAA-MM-DD). */
+  desde?: string;
   page?: number;
   pageSize?: number;
 }
@@ -53,13 +65,9 @@ export class ApiService {
 
   // --- Funcionários ---
   funcionarios(filtro: FiltroFuncionarios): Observable<Pagina<Funcionario>> {
-    let params = new HttpParams();
-    for (const [chave, valor] of Object.entries(filtro)) {
-      if (valor !== undefined && valor !== null && valor !== '') {
-        params = params.set(chave, String(valor));
-      }
-    }
-    return this.http.get<Pagina<Funcionario>>(`${this.api}/funcionarios`, { params });
+    return this.http.get<Pagina<Funcionario>>(`${this.api}/funcionarios`, {
+      params: parametros(filtro),
+    });
   }
 
   // --- Documentos do funcionário ---
@@ -112,6 +120,18 @@ export class ApiService {
     });
   }
 
+  solicitacoes(filtro: FiltroSolicitacoes): Observable<Pagina<Solicitacao>> {
+    return this.http.get<Pagina<Solicitacao>>(`${this.api}/compras/solicitacoes`, {
+      params: parametros(filtro),
+    });
+  }
+
+  solicitacao(filial: string, numero: string): Observable<SolicitacaoDetalhe> {
+    return this.http.get<SolicitacaoDetalhe>(`${this.api}/compras/solicitacao`, {
+      params: { filial, numero },
+    });
+  }
+
   // --- Usuários do portal (perfil ADM) ---
   usuarios(): Observable<Usuario[]> {
     return this.http.get<Pagina<Usuario>>(`${this.api}/usuarios`).pipe(map((r) => r.items));
@@ -124,4 +144,15 @@ export class ApiService {
   alterarUsuario(u: Partial<UsuarioForm> & { login: string }): Observable<Usuario> {
     return this.http.put<Usuario>(`${this.api}/usuarios`, u);
   }
+}
+
+/** Querystring só com os filtros preenchidos. */
+function parametros(filtro: object): HttpParams {
+  let params = new HttpParams();
+  for (const [chave, valor] of Object.entries(filtro)) {
+    if (valor !== undefined && valor !== null && valor !== '') {
+      params = params.set(chave, String(valor));
+    }
+  }
+  return params;
 }

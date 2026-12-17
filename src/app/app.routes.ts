@@ -41,6 +41,14 @@ export const routes: Routes = [
           import('./pages/solicitacao-compra/solicitacao-compra').then((m) => m.SolicitacaoCompra),
       },
       {
+        path: 'solicitacoes-compra',
+        canActivate: [permissaoGuard('SC_VER', 'SC_VER_PROPRIAS')],
+        loadComponent: () =>
+          import('./pages/solicitacoes-compra/solicitacoes-compra').then(
+            (m) => m.SolicitacoesCompra,
+          ),
+      },
+      {
         path: 'usuarios',
         canActivate: [permissaoGuard('ADM_USUARIOS')],
         loadComponent: () => import('./pages/usuarios/usuarios').then((m) => m.Usuarios),

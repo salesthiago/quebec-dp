@@ -51,8 +51,6 @@ const EM_BREVE: Permissao[] = [
   'FUNC_INCLUIR',
   'FUNC_ALTERAR',
   'FUNC_HOLERITE',
-  'SC_VER',
-  'SC_VER_PROPRIAS',
   'SC_ALTERAR',
   'SC_EXCLUIR',
 ];

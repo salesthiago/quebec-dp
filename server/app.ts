@@ -38,6 +38,8 @@ const TIPOS_VISUALIZAVEIS: Record<string, string> = {
   jpeg: 'image/jpeg',
   png: 'image/png',
 };
+/** "Ver somente as próprias": quantas, das mais novas, vão no filtro do Protheus (tamanho da URL). */
+const MAX_SC_PROPRIAS = 200;
 const FILIAL_VALIDA = /^[A-Za-z0-9]{1,12}$/;
 
 interface UsuarioDb {
@@ -130,6 +132,10 @@ export async function tratar(request: Request): Promise<Response> {
         return await consultaCompras(ctx, 'armazens');
       case 'GET compras/centrosCusto':
         return await consultaCompras(ctx, 'centrosCusto');
+      case 'GET compras/solicitacoes':
+        return await listarSolicitacoes(ctx);
+      case 'GET compras/solicitacao':
+        return await detalharSolicitacao(ctx);
       case 'POST compras/solicitacoes':
         return await incluirSolicitacao(ctx);
     }
@@ -726,8 +732,94 @@ async function incluirSolicitacao(ctx: Contexto): Promise<Response> {
       itens: number;
     };
     await auditar(u.login, 'SC_INCLUIU', `${filial}/${numero}`, ctx.ip, `${itens} item(ns)`);
+    try {
+      // O Protheus reaproveita o número da última SC excluída: vale quem criou por último
+      await sql(
+        `INSERT INTO portal_solicitacao (filial, numero, login) VALUES ($1, $2, $3)
+         ON CONFLICT (filial, numero) DO UPDATE SET login = EXCLUDED.login, criado_em = NOW()`,
+        [filial, numero, u.login],
+      );
+    } catch (e) {
+      // a SC já existe no Protheus: erro aqui não pode parecer que ela falhou
+      console.error('[portal] falha ao registrar o autor da SC', `${filial}/${numero}`, e);
+    }
   }
   return repassar(r);
+}
+
+/** Sessão de quem pode ver SC: todas das suas filiais ou só as que criou. */
+async function sessaoVerSC(ctx: Contexto): Promise<{ u: UsuarioLogado; soProprias: boolean }> {
+  const u = await sessao(ctx, false);
+  const todas = u.permissoes.includes('SC_VER');
+  if (!todas && !u.permissoes.includes('SC_VER_PROPRIAS')) {
+    throw new ErroHttp(403, 'Seu perfil não tem permissão para esta operação');
+  }
+  return { u, soProprias: !todas };
+}
+
+async function listarSolicitacoes(ctx: Contexto): Promise<Response> {
+  const { u, soProprias } = await sessaoVerSC(ctx);
+  const query = new URLSearchParams();
+  for (const p of ['busca', 'situacao', 'desde', 'page', 'pageSize']) {
+    const valor = texto(ctx.url.searchParams.get(p));
+    if (valor) query.set(p, valor);
+  }
+  const desde = query.get('desde') ?? '';
+  if (desde && !/^\d{4}-\d{2}-\d{2}$/.test(desde)) throw new ErroHttp(400, 'Data inválida');
+
+  const filial = texto(ctx.url.searchParams.get('filial'));
+  if (filial) {
+    if (!FILIAL_VALIDA.test(filial)) throw new ErroHttp(400, 'Filial inválida');
+    exigirFilial(u, filial);
+  }
+  const filiais = filial ? [filial] : u.todas_filiais ? [] : u.filiais;
+  const vazia = () => json(200, { items: [], hasNext: false, total: 0, page: 1, pageSize: 0 });
+  if (!filiais.length && !u.todas_filiais) return vazia();
+  if (filiais.length) query.set('filial', filiais.join(','));
+
+  if (soProprias) {
+    const proprias = await sql<{ filial: string; numero: string }>(
+      `SELECT filial, numero FROM portal_solicitacao
+        WHERE login = $1 AND (cardinality($2::text[]) = 0 OR filial = ANY ($2::text[]))
+        ORDER BY criado_em DESC LIMIT $3`,
+      [u.login, filiais, MAX_SC_PROPRIAS],
+    );
+    // sem o filtro o Protheus devolveria as de todos
+    if (!proprias.length) return vazia();
+    query.set('numeros', proprias.map((s) => s.filial + s.numero).join(','));
+  }
+
+  return repassar(
+    await chamarProtheus('GET', 'solicitacoes', {
+      servico: 'PortalCompras',
+      query,
+      usuario: u.login,
+      ip: ctx.ip,
+    }),
+  );
+}
+
+async function detalharSolicitacao(ctx: Contexto): Promise<Response> {
+  const { u, soProprias } = await sessaoVerSC(ctx);
+  const filial = texto(ctx.url.searchParams.get('filial'));
+  const numero = texto(ctx.url.searchParams.get('numero'));
+  if (!filial || !numero) throw new ErroHttp(400, 'Informe filial e número');
+  exigirFilial(u, filial);
+  if (soProprias) {
+    const [propria] = await sql(
+      'SELECT 1 FROM portal_solicitacao WHERE filial = $1 AND numero = $2 AND login = $3',
+      [filial, numero, u.login],
+    );
+    if (!propria) throw new ErroHttp(403, 'Seu perfil só permite ver as SC que você criou');
+  }
+  return repassar(
+    await chamarProtheus('GET', 'solicitacao', {
+      servico: 'PortalCompras',
+      query: new URLSearchParams({ filial, numero }),
+      usuario: u.login,
+      ip: ctx.ip,
+    }),
+  );
 }
 
 // ---------------------------------------------------------------------------

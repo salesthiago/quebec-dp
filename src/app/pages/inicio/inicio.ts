@@ -10,7 +10,7 @@ interface Atalho {
   icone: string;
   texto: string;
   link: string;
-  permissao: Permissao;
+  permissoes: Permissao[];
 }
 
 @Component({
@@ -135,27 +135,34 @@ export class Inicio {
       icone: 'an an-identification-card',
       texto: 'Busca de funcionários por nome, matrícula, CPF e filial.',
       link: '/funcionarios',
-      permissao: 'FUNC_VER',
+      permissoes: ['FUNC_VER'],
     },
     {
       titulo: 'Solicitação de compra',
       icone: 'an an-shopping-cart',
       texto: 'Pedido de produtos ao setor de Compras, por filial e centro de custo.',
       link: '/solicitacao-compra',
-      permissao: 'SC_INCLUIR',
+      permissoes: ['SC_INCLUIR'],
+    },
+    {
+      titulo: 'Acompanhar solicitações',
+      icone: 'an an-list-magnifying-glass',
+      texto: 'Situação das solicitações de compra, do pedido até a entrega.',
+      link: '/solicitacoes-compra',
+      permissoes: ['SC_VER', 'SC_VER_PROPRIAS'],
     },
     {
       titulo: 'Usuários do portal',
       icone: 'an an-users',
       texto: 'Cadastro de usuários, perfis, filiais, reset de senha e desbloqueio.',
       link: '/usuarios',
-      permissao: 'ADM_USUARIOS',
+      permissoes: ['ADM_USUARIOS'],
     },
   ];
 
   readonly atalhos = computed(() => {
     const perms = this.auth.usuario()?.permissoes ?? [];
-    return this.todos.filter((a) => perms.includes(a.permissao));
+    return this.todos.filter((a) => a.permissoes.some((p) => perms.includes(p)));
   });
 
   readonly saudacao = computed(() => {

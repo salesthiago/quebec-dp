@@ -27,22 +27,23 @@ Navegador ──(X-Portal-Token)──▶ backend do portal ──(Basic usuári
 
 ## Rotas do backend (`/api/v1/...`)
 
-| Método           | Rota                                                           | Quem pode      | Vai ao Protheus?                                                                        |
-| ---------------- | -------------------------------------------------------------- | -------------- | --------------------------------------------------------------------------------------- |
-| POST             | `auth/login`                                                   | todos          | não                                                                                     |
-| POST             | `auth/logout`                                                  | logado         | não                                                                                     |
-| GET              | `auth/me`                                                      | logado         | não                                                                                     |
-| POST             | `auth/senha`                                                   | logado         | não                                                                                     |
-| GET / POST / PUT | `perfis`                                                       | `ADM_USUARIOS` | não                                                                                     |
-| GET / POST / PUT | `usuarios`                                                     | `ADM_USUARIOS` | não                                                                                     |
-| GET              | `filiais`                                                      | logado         | sim; o backend filtra as filiais do usuário                                             |
-| GET              | `funcionarios`                                                 | `FUNC_VER`     | sim; o backend restringe o filtro `filial`                                              |
-| GET              | `tiposDocumento`                                               | logado         | sim                                                                                     |
-| GET              | `documentos`                                                   | `DOC_VER`      | sim; confere a filial e, sem `DOC_SENS`, tira os sensíveis                              |
-| GET              | `arquivo`                                                      | `DOC_VER`      | sim; idem, e devolve o arquivo em bytes                                                 |
-| POST             | `documentos`                                                   | `DOC_ANEXAR`   | sim; o backend confere a filial do corpo                                                |
-| GET              | `compras/produtos`, `compras/armazens`, `compras/centrosCusto` | `SC_INCLUIR`   | sim (`PortalCompras`); confere a filial                                                 |
-| POST             | `compras/solicitacoes`                                         | `SC_INCLUIR`   | sim (`PortalCompras`); confere a filial e põe o nome do usuário logado como solicitante |
+| Método           | Rota                                                           | Quem pode                     | Vai ao Protheus?                                                                                     |
+| ---------------- | -------------------------------------------------------------- | ----------------------------- | ---------------------------------------------------------------------------------------------------- |
+| POST             | `auth/login`                                                   | todos                         | não                                                                                                  |
+| POST             | `auth/logout`                                                  | logado                        | não                                                                                                  |
+| GET              | `auth/me`                                                      | logado                        | não                                                                                                  |
+| POST             | `auth/senha`                                                   | logado                        | não                                                                                                  |
+| GET / POST / PUT | `perfis`                                                       | `ADM_USUARIOS`                | não                                                                                                  |
+| GET / POST / PUT | `usuarios`                                                     | `ADM_USUARIOS`                | não                                                                                                  |
+| GET              | `filiais`                                                      | logado                        | sim; o backend filtra as filiais do usuário                                                          |
+| GET              | `funcionarios`                                                 | `FUNC_VER`                    | sim; o backend restringe o filtro `filial`                                                           |
+| GET              | `tiposDocumento`                                               | logado                        | sim                                                                                                  |
+| GET              | `documentos`                                                   | `DOC_VER`                     | sim; confere a filial e, sem `DOC_SENS`, tira os sensíveis                                           |
+| GET              | `arquivo`                                                      | `DOC_VER`                     | sim; idem, e devolve o arquivo em bytes                                                              |
+| POST             | `documentos`                                                   | `DOC_ANEXAR`                  | sim; o backend confere a filial do corpo                                                             |
+| GET              | `compras/produtos`, `compras/armazens`, `compras/centrosCusto` | `SC_INCLUIR`                  | sim (`PortalCompras`); confere a filial                                                              |
+| GET              | `compras/solicitacoes`, `compras/solicitacao`                  | `SC_VER` ou `SC_VER_PROPRIAS` | sim (`PortalCompras`); restringe às filiais do usuário e, com `SC_VER_PROPRIAS`, às SC que ele criou |
+| POST             | `compras/solicitacoes`                                         | `SC_INCLUIR`                  | sim (`PortalCompras`); confere a filial e põe o nome do usuário logado como solicitante              |
 
 Regras de segurança:
 
@@ -56,6 +57,8 @@ Regras de segurança:
 
 A tabela `portal_auditoria` registra os logins, as trocas de senha, as mudanças no cadastro de usuários e quem listou, abriu ou anexou documentos de cada funcionário (`DOC_LISTOU`, `DOC_ABRIU`, `DOC_ANEXOU`) e as solicitações de compra (`SC_INCLUIU`).
 
+A tabela `portal_solicitacao` guarda quem criou cada SC pelo portal. É ela que define o que aparece para quem tem só `SC_VER_PROPRIAS` (as 200 mais novas).
+
 ## Telas
 
 | Rota                                            | Quem vê                              |
@@ -65,6 +68,7 @@ A tabela `portal_auditoria` registra os logins, as trocas de senha, as mudanças
 | `/funcionarios`                                 | `FUNC_VER`                           |
 | `/funcionarios/:filial/:matricula` (documentos) | `DOC_VER`; anexar exige `DOC_ANEXAR` |
 | `/solicitacao-compra`                           | `SC_INCLUIR`                         |
+| `/solicitacoes-compra` (acompanhamento)         | `SC_VER` ou `SC_VER_PROPRIAS`        |
 | `/usuarios` (cadastro de usuários)              | `ADM_USUARIOS`                       |
 | `/usuarios/perfis`                              | `ADM_USUARIOS`                       |
 

@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
 import {
   PoButtonModule,
   PoComboFilter,
@@ -47,7 +48,12 @@ const ARMAZEM_GERAL = '01';
             Filial {{ sc.filial }}, {{ sc.itens }} {{ sc.itens === 1 ? 'item' : 'itens' }},
             solicitante {{ sc.solicitante }}.
           </p>
-          <po-button p-label="Nova solicitação" p-kind="primary" (p-click)="recomecar()" />
+          <div class="depois">
+            <po-button p-label="Nova solicitação" p-kind="primary" (p-click)="recomecar()" />
+            @if (podeVer) {
+              <po-button p-label="Acompanhar" (p-click)="acompanhar()" />
+            }
+          </div>
         </section>
       } @else {
         <section class="pq-cartao po-row topo">
@@ -185,6 +191,12 @@ const ARMAZEM_GERAL = '01';
       padding: 48px 20px;
       text-align: center;
     }
+    .depois {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      justify-content: center;
+    }
     .pronto i {
       color: var(--pq-folha);
       font-size: 48px;
@@ -203,6 +215,8 @@ const ARMAZEM_GERAL = '01';
 export class SolicitacaoCompra implements OnInit {
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
+  readonly podeVer = this.auth.temPermissao('SC_VER') || this.auth.temPermissao('SC_VER_PROPRIAS');
 
   readonly contem = PoComboFilterMode.contains;
   readonly dataMinima = hoje();
@@ -401,6 +415,10 @@ export class SolicitacaoCompra implements OnInit {
         );
       },
     });
+  }
+
+  acompanhar(): void {
+    this.router.navigate(['/solicitacoes-compra']);
   }
 
   recomecar(): void {

@@ -18,11 +18,11 @@ export const authGuard: CanActivateFn = (_route, state) => {
   return true;
 };
 
-/** Exige uma permissão do perfil. A API confere de novo: isto só esconde a tela. */
-export function permissaoGuard(permissao: Permissao): CanActivateFn {
+/** Exige uma das permissões do perfil. A API confere de novo: isto só esconde a tela. */
+export function permissaoGuard(...permissoes: Permissao[]): CanActivateFn {
   return () => {
     const auth = inject(AuthService);
-    return auth.temPermissao(permissao) || inject(Router).createUrlTree(['/']);
+    return permissoes.some((p) => auth.temPermissao(p)) || inject(Router).createUrlTree(['/']);
   };
 }
 

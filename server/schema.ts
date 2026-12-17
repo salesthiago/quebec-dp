@@ -57,4 +57,20 @@ CREATE TABLE IF NOT EXISTS portal_auditoria (
   detalhe  TEXT         NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS portal_auditoria_data ON portal_auditoria (data);
+
+-- Quem criou cada solicitação de compra pelo portal: no Protheus fica só o nome, que
+-- pode se repetir ou mudar. É o que vale para a permissão SC_VER_PROPRIAS.
+CREATE TABLE IF NOT EXISTS portal_solicitacao (
+  filial     VARCHAR(12)  NOT NULL,
+  numero     VARCHAR(12)  NOT NULL,
+  login      VARCHAR(25)  NOT NULL,
+  criado_em  TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (filial, numero)
+);
+CREATE INDEX IF NOT EXISTS portal_solicitacao_login ON portal_solicitacao (login, criado_em);
+-- As incluídas antes desta tabela só estão na auditoria
+INSERT INTO portal_solicitacao (filial, numero, login, criado_em)
+SELECT DISTINCT ON (alvo) split_part(alvo, '/', 1), split_part(alvo, '/', 2), usuario, data
+  FROM portal_auditoria WHERE acao = 'SC_INCLUIU' ORDER BY alvo, id DESC
+ON CONFLICT DO NOTHING;
 `;
