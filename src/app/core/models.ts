@@ -97,6 +97,7 @@ export interface CadastroFuncionario {
   };
   salario: number;
   categoria: CategoriaFuncional;
+  turno?: CodigoDescricao;
 }
 
 /** Um pagamento da folha fechada. */

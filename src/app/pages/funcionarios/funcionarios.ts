@@ -1,3 +1,4 @@
+import { DatePipe } from '@angular/common';
 import { Component, OnInit, ViewChild, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -34,7 +35,15 @@ const TODAS_FILIAIS = '*';
 
 @Component({
   selector: 'app-funcionarios',
-  imports: [FormsModule, PoPageModule, PoFieldModule, PoButtonModule, PoTableModule, PoModalModule],
+  imports: [
+    DatePipe,
+    FormsModule,
+    PoPageModule,
+    PoFieldModule,
+    PoButtonModule,
+    PoTableModule,
+    PoModalModule,
+  ],
   template: `
     <po-page-default p-title="Funcionários">
       <form class="po-row pq-cartao" (ngSubmit)="buscar()">
@@ -91,36 +100,65 @@ const TODAS_FILIAIS = '*';
       </section>
     </po-page-default>
 
-    <po-modal #modal p-title="Cadastro do funcionário" [p-primary-action]="fecharAcao">
+    <po-modal #modal p-title="Cadastro do funcionário" p-size="lg" [p-primary-action]="fecharAcao">
       @if (aberto(); as f) {
         <p class="quem">
-          <strong>{{ f.nome }}</strong><br />
+          <strong>{{ f.nome }}</strong>
           Matrícula {{ f.matricula }}, {{ f.nomeFilial || f.filial }}
         </p>
-      }
-      @if (cadastro(); as c) {
-        <dl class="pq-ficha">
-          <div>
-            <dt>CPF</dt>
-            <dd>{{ c.cpf || 'Não informado' }}</dd>
-          </div>
-          <div>
-            <dt>Salário</dt>
-            <dd>{{ salario(c.salario, c.categoria) }}</dd>
-          </div>
-          <div class="inteiro">
-            <dt>Endereço</dt>
-            @for (linha of endereco(c); track $index) {
-              <dd>{{ linha }}</dd>
-            } @empty {
-              <dd>Não informado</dd>
-            }
-          </div>
-        </dl>
-      } @else if (falhaCadastro()) {
-        <p class="pq-erro" role="alert">Não foi possível carregar o cadastro</p>
-      } @else {
-        <p role="status">Carregando...</p>
+        @if (cadastro(); as c) {
+          <h3>Dados profissionais</h3>
+          <dl class="pq-ficha">
+            <div>
+              <dt>Função</dt>
+              <dd>{{ f.funcao?.descricao || vazio }}</dd>
+            </div>
+            <div>
+              <dt>Admissão</dt>
+              <dd>{{ (f.admissao | date: 'dd/MM/yyyy') || vazio }}</dd>
+            </div>
+            <div>
+              <dt>Salário</dt>
+              <dd>{{ salario(c.salario, c.categoria) }}</dd>
+            </div>
+            <div class="inteiro">
+              <dt>Centro de custo</dt>
+              <dd>{{ f.centroCusto?.descricao || vazio }}</dd>
+            </div>
+            <div class="inteiro">
+              <dt>Turno</dt>
+              <dd>{{ c.turno?.descricao || c.turno?.codigo || vazio }}</dd>
+            </div>
+          </dl>
+
+          <h3>Documento e endereço</h3>
+          <dl class="pq-ficha">
+            <div>
+              <dt>CPF</dt>
+              <dd>{{ c.cpf || vazio }}</dd>
+            </div>
+            <div class="dois">
+              <dt>Endereço</dt>
+              <dd>{{ logradouro(c) || vazio }}</dd>
+            </div>
+            <div>
+              <dt>Bairro</dt>
+              <dd>{{ c.endereco.bairro || vazio }}</dd>
+            </div>
+            <div>
+              <dt>Cidade</dt>
+              <dd>{{ cidade(c) || vazio }}</dd>
+            </div>
+            <div>
+              <dt>CEP</dt>
+              <dd>{{ cep(c) || vazio }}</dd>
+            </div>
+          </dl>
+        } @else if (falhaCadastro()) {
+          <p class="pq-erro" role="alert">Não foi possível carregar o cadastro</p>
+        } @else {
+          <p role="status">Carregando...</p>
+        }
       }
     </po-modal>
   `,
@@ -137,16 +175,40 @@ const TODAS_FILIAIS = '*';
       color: var(--pq-grafite);
     }
     .quem {
-      margin: 0 0 20px;
+      margin: 0;
       line-height: 1.5;
       color: var(--pq-grafite);
     }
     .quem strong {
       color: var(--pq-musgo);
-      font-size: 1.125rem;
+      display: block;
+      font-size: 1.25rem;
+    }
+    h3 {
+      margin: 28px 0 16px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--pq-linha);
+      color: var(--pq-musgo);
+      font-size: 1rem;
+      font-weight: 600;
+    }
+    .pq-ficha {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 20px 32px;
+    }
+    .dois {
+      grid-column: span 2;
     }
     .inteiro {
       grid-column: 1 / -1;
+    }
+    @media (max-width: 600px) {
+      .pq-ficha {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .dois {
+        grid-column: auto;
+      }
     }
     .total strong {
       color: var(--pq-musgo);
@@ -162,6 +224,7 @@ export class Funcionarios implements OnInit {
   @ViewChild('modal', { static: true }) modal!: PoModalComponent;
 
   // --- Cadastro aberto ---
+  readonly vazio = 'Não informado';
   readonly salario = salario;
   readonly aberto = signal<Funcionario | null>(null);
   readonly cadastro = signal<CadastroFuncionario | null>(null);
@@ -189,7 +252,7 @@ export class Funcionarios implements OnInit {
   ];
 
   readonly colunas: PoTableColumn[] = [
-    { property: 'filial', label: 'Filial', width: '65px' },
+    { property: 'filial', label: 'Filial', width: '85px' },
     { property: 'matricula', label: 'Matrícula', width: '100px' },
     { property: 'nome', label: 'Nome' },
     {
@@ -273,15 +336,18 @@ export class Funcionarios implements OnInit {
     });
   }
 
-  endereco({ endereco: e }: CadastroFuncionario): string[] {
+  logradouro({ endereco: e }: CadastroFuncionario): string {
     // o número pode já vir escrito junto com o logradouro
     const numero = e.logradouro.split(/[\s,]+/).includes(e.numero) ? '' : e.numero;
-    const cep = /^\d{8}$/.test(e.cep) ? `${e.cep.slice(0, 5)}-${e.cep.slice(5)}` : e.cep;
-    return [
-      [e.logradouro, numero, e.complemento].filter(Boolean).join(', '),
-      [e.bairro, [e.municipio, e.uf].filter(Boolean).join('/')].filter(Boolean).join(', '),
-      cep && `CEP ${cep}`,
-    ].filter(Boolean);
+    return [e.logradouro, numero, e.complemento].filter(Boolean).join(', ');
+  }
+
+  cidade({ endereco: e }: CadastroFuncionario): string {
+    return [e.municipio, e.uf].filter(Boolean).join('/');
+  }
+
+  cep({ endereco: e }: CadastroFuncionario): string {
+    return e.cep.replace(/^(\d{5})(\d{3})$/, '$1-$2');
   }
 
   buscar(): void {
