@@ -37,6 +37,8 @@ Navegador ──(X-Portal-Token)──▶ backend do portal ──(Basic usuári
 | GET / POST / PUT | `usuarios`                                                     | `ADM_USUARIOS`                | não                                                                                                  |
 | GET              | `filiais`                                                      | logado                        | sim; o backend filtra as filiais do usuário                                                          |
 | GET              | `funcionarios`                                                 | `FUNC_VER`                    | sim; o backend restringe o filtro `filial`                                                           |
+| GET              | `funcionario` (CPF, endereço e salário)                        | `FUNC_DADOS`                  | sim; confere a filial                                                                                |
+| GET              | `holerites`, `holerite`                                        | `FUNC_HOLERITE`               | sim; confere a filial                                                                                |
 | GET              | `tiposDocumento`                                               | logado                        | sim                                                                                                  |
 | GET              | `documentos`                                                   | `DOC_VER`                     | sim; confere a filial e, sem `DOC_SENS`, tira os sensíveis                                           |
 | GET              | `arquivo`                                                      | `DOC_VER`                     | sim; idem, e devolve o arquivo em bytes                                                              |
@@ -55,22 +57,23 @@ Regras de segurança:
 - o administrador não consegue inativar a si mesmo nem tirar o próprio perfil de administrador;
 - os perfis ficam na tabela `portal_perfil`, e só o ADM cria ou altera. O perfil ADM é fixo no código. Uma mudança de permissão vale na chamada seguinte do usuário; o menu dele se atualiza ao recarregar a página.
 
-A tabela `portal_auditoria` registra os logins, as trocas de senha, as mudanças no cadastro de usuários e quem listou, abriu ou anexou documentos de cada funcionário (`DOC_LISTOU`, `DOC_ABRIU`, `DOC_ANEXOU`) e as solicitações de compra (`SC_INCLUIU`).
+A tabela `portal_auditoria` registra os logins, as trocas de senha, as mudanças no cadastro de usuários e quem listou, abriu ou anexou documentos de cada funcionário (`DOC_LISTOU`, `DOC_ABRIU`, `DOC_ANEXOU`), quem viu o cadastro (`FUNC_DADOS`), quem listou ou abriu holerites (`HOL_LISTOU`, `HOL_ABRIU`) e as solicitações de compra (`SC_INCLUIU`).
 
 A tabela `portal_solicitacao` guarda quem criou cada SC pelo portal. É ela que define o que aparece para quem tem só `SC_VER_PROPRIAS` (as 200 mais novas).
 
 ## Telas
 
-| Rota                                            | Quem vê                              |
-| ----------------------------------------------- | ------------------------------------ |
-| `/login`, `/trocar-senha`                       | todos / logado                       |
-| `/` (início)                                    | logado                               |
-| `/funcionarios`                                 | `FUNC_VER`                           |
-| `/funcionarios/:filial/:matricula` (documentos) | `DOC_VER`; anexar exige `DOC_ANEXAR` |
-| `/solicitacao-compra`                           | `SC_INCLUIR`                         |
-| `/solicitacoes-compra` (acompanhamento)         | `SC_VER` ou `SC_VER_PROPRIAS`        |
-| `/usuarios` (cadastro de usuários)              | `ADM_USUARIOS`                       |
-| `/usuarios/perfis`                              | `ADM_USUARIOS`                       |
+| Rota                                            | Quem vê                                              |
+| ----------------------------------------------- | ---------------------------------------------------- |
+| `/login`, `/trocar-senha`                       | todos / logado                                       |
+| `/` (início)                                    | logado                                               |
+| `/funcionarios`                                 | `FUNC_VER`; a ação "Ver cadastro" exige `FUNC_DADOS` |
+| `/funcionarios/:filial/:matricula` (documentos) | `DOC_VER`; anexar exige `DOC_ANEXAR`                 |
+| `/funcionarios/:filial/:matricula/holerites`    | `FUNC_HOLERITE`                                      |
+| `/solicitacao-compra`                           | `SC_INCLUIR`                                         |
+| `/solicitacoes-compra` (acompanhamento)         | `SC_VER` ou `SC_VER_PROPRIAS`                        |
+| `/usuarios` (cadastro de usuários)              | `ADM_USUARIOS`                                       |
+| `/usuarios/perfis`                              | `ADM_USUARIOS`                                       |
 
 O menu esconde o que o perfil não pode acessar, mas quem barra de verdade é o backend.
 Para incluir um módulo novo, a rota vai em `src/app/app.routes.ts` (com `permissaoGuard`), o item de menu em `src/app/layout/shell.ts`, e a rota do backend em `server/app.ts`.

@@ -117,6 +117,12 @@ export async function tratar(request: Request): Promise<Response> {
         return await filiais(ctx);
       case 'GET funcionarios':
         return await funcionarios(ctx);
+      case 'GET funcionario':
+        return await cadastro(ctx);
+      case 'GET holerites':
+        return await holerites(ctx);
+      case 'GET holerite':
+        return await holerite(ctx);
       case 'GET tiposDocumento':
         return await tiposDocumento(ctx);
       case 'GET documentos':
@@ -584,6 +590,43 @@ async function funcionarios(ctx: Contexto): Promise<Response> {
   return repassar(
     await chamarProtheus('GET', 'funcionarios', { query, usuario: u.login, ip: ctx.ip }),
   );
+}
+
+/** CPF, endereço e salário. Quem viu o cadastro de quem fica na auditoria (LGPD). */
+async function cadastro(ctx: Contexto): Promise<Response> {
+  const u = await sessao(ctx, false, 'FUNC_DADOS');
+  const query = queryFuncionario(ctx, u);
+  const r = await chamarProtheus('GET', 'funcionario', { query, usuario: u.login, ip: ctx.ip });
+  if (r.status === 200) await auditar(u.login, 'FUNC_DADOS', alvoDe(query), ctx.ip, '');
+  return repassar(r);
+}
+
+async function holerites(ctx: Contexto): Promise<Response> {
+  const u = await sessao(ctx, false, 'FUNC_HOLERITE');
+  const query = queryFuncionario(ctx, u);
+  const r = await chamarProtheus('GET', 'holerites', { query, usuario: u.login, ip: ctx.ip });
+  if (r.status === 200) await auditar(u.login, 'HOL_LISTOU', alvoDe(query), ctx.ip, '');
+  return repassar(r);
+}
+
+async function holerite(ctx: Contexto): Promise<Response> {
+  const u = await sessao(ctx, false, 'FUNC_HOLERITE');
+  const query = queryFuncionario(ctx, u);
+  const competencia = texto(ctx.url.searchParams.get('competencia'));
+  const roteiro = texto(ctx.url.searchParams.get('roteiro'));
+  const semana = texto(ctx.url.searchParams.get('semana'));
+  if (!/^\d{6}$/.test(competencia) || !roteiro) {
+    throw new ErroHttp(400, 'Informe a competência e o roteiro');
+  }
+  query.set('compet', competencia);
+  query.set('roteiro', roteiro);
+  if (semana) query.set('semana', semana);
+  const r = await chamarProtheus('GET', 'holerite', { query, usuario: u.login, ip: ctx.ip });
+  if (r.status === 200) {
+    const detalhe = [competencia, roteiro, semana].filter(Boolean).join(' ');
+    await auditar(u.login, 'HOL_ABRIU', alvoDe(query), ctx.ip, detalhe);
+  }
+  return repassar(r);
 }
 
 async function tiposDocumento(ctx: Contexto): Promise<Response> {

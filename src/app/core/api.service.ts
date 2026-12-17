@@ -4,16 +4,19 @@ import { Observable, map } from 'rxjs';
 
 import { environment } from '../../environments/environment';
 import {
+  CadastroFuncionario,
   CodigoDescricao,
   Documento,
   DocumentoForm,
   Filial,
   Funcionario,
+  Holerite,
   ItemSolicitacao,
   Pagina,
   Perfil,
   PerfilForm,
   Produto,
+  ResumoHolerite,
   Solicitacao,
   SolicitacaoDetalhe,
   SolicitacaoIncluida,
@@ -67,6 +70,25 @@ export class ApiService {
   funcionarios(filtro: FiltroFuncionarios): Observable<Pagina<Funcionario>> {
     return this.http.get<Pagina<Funcionario>>(`${this.api}/funcionarios`, {
       params: parametros(filtro),
+    });
+  }
+
+  cadastro(filial: string, matricula: string): Observable<CadastroFuncionario> {
+    return this.http.get<CadastroFuncionario>(`${this.api}/funcionario`, {
+      params: { filial, matricula },
+    });
+  }
+
+  holerites(filial: string, matricula: string): Observable<ResumoHolerite[]> {
+    return this.http
+      .get<Pagina<ResumoHolerite>>(`${this.api}/holerites`, { params: { filial, matricula } })
+      .pipe(map((r) => r.items));
+  }
+
+  holerite(filial: string, matricula: string, h: ResumoHolerite): Observable<Holerite> {
+    const { competencia, semana } = h;
+    return this.http.get<Holerite>(`${this.api}/holerite`, {
+      params: parametros({ filial, matricula, competencia, roteiro: h.roteiro.codigo, semana }),
     });
   }
 

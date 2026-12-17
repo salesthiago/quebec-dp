@@ -35,6 +35,11 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/documentos/documentos').then((m) => m.Documentos),
       },
       {
+        path: 'funcionarios/:filial/:matricula/holerites',
+        canActivate: [permissaoGuard('FUNC_HOLERITE')],
+        loadComponent: () => import('./pages/holerites/holerites').then((m) => m.Holerites),
+      },
+      {
         path: 'solicitacao-compra',
         canActivate: [permissaoGuard('SC_INCLUIR')],
         loadComponent: () =>

@@ -1,0 +1,25 @@
+/* Ver src/app/pages/holerites/imprimir.ts */
+#pq-impressao {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+
+  body:has(> #pq-impressao) {
+    height: auto;
+    overflow: visible;
+    background: #fff;
+
+    > *:not(#pq-impressao) {
+      display: none !important;
+    }
+
+    > #pq-impressao {
+      display: block;
+    }
+  }
+}

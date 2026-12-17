@@ -32,12 +32,13 @@ const MODULOS: Modulo[] = [
     titulo: 'Funcionários',
     permissoes: [
       'FUNC_VER',
+      'FUNC_DADOS',
+      'FUNC_HOLERITE',
       'DOC_VER',
       'DOC_SENS',
       'DOC_ANEXAR',
       'FUNC_INCLUIR',
       'FUNC_ALTERAR',
-      'FUNC_HOLERITE',
     ],
   },
   {
@@ -47,16 +48,11 @@ const MODULOS: Modulo[] = [
 ];
 
 /** Já podem ser marcadas, mas a função ainda não existe no portal. Tire daqui ao criar a tela. */
-const EM_BREVE: Permissao[] = [
-  'FUNC_INCLUIR',
-  'FUNC_ALTERAR',
-  'FUNC_HOLERITE',
-  'SC_ALTERAR',
-  'SC_EXCLUIR',
-];
+const EM_BREVE: Permissao[] = ['FUNC_INCLUIR', 'FUNC_ALTERAR', 'SC_ALTERAR', 'SC_EXCLUIR'];
 
 /** O que cada permissão precisa para funcionar (as mesmas regras de server/perfis.ts). */
 const REQUER: Partial<Record<Permissao, Permissao[]>> = {
+  FUNC_DADOS: ['FUNC_VER'],
   FUNC_INCLUIR: ['FUNC_VER'],
   FUNC_ALTERAR: ['FUNC_VER'],
   FUNC_HOLERITE: ['FUNC_VER'],

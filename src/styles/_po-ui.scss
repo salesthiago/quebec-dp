@@ -154,6 +154,26 @@ po-switch {
   }
 }
 
+/* Rótulo em cima, valor embaixo */
+.pq-ficha {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 16px 24px;
+  margin: 0;
+
+  dt {
+    color: var(--pq-grafite);
+    font-size: 0.8125rem;
+  }
+
+  dd {
+    margin: 2px 0 0;
+    color: var(--pq-musgo-escuro);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+}
+
 .pq-erro {
   color: var(--color-feedback-negative-base);
   margin: 4px 0 12px;

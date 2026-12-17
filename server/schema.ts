@@ -45,7 +45,8 @@ VALUES ('DP', 'Departamento Pessoal', '{FUNC_VER,DOC_VER,DOC_SENS,DOC_ANEXAR,SC_
 ON CONFLICT DO NOTHING;
 
 -- Auditoria do portal: login, senha, cadastro de usuários e de perfis, documentos
--- (DOC_LISTOU, DOC_ABRIU, DOC_ANEXOU, com alvo = filial/matrícula) e
+-- (DOC_LISTOU, DOC_ABRIU, DOC_ANEXOU), cadastro (FUNC_DADOS) e holerites
+-- (HOL_LISTOU, HOL_ABRIU) de funcionários, com alvo = filial/matrícula, e
 -- solicitações de compra (SC_INCLUIU, com alvo = filial/número).
 CREATE TABLE IF NOT EXISTS portal_auditoria (
   id       BIGSERIAL    PRIMARY KEY,

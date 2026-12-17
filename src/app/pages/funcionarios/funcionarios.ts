@@ -1,9 +1,12 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, ViewChild, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import {
   PoButtonModule,
   PoFieldModule,
+  PoModalAction,
+  PoModalComponent,
+  PoModalModule,
   PoPageModule,
   PoSelectOption,
   PoTableAction,
@@ -12,9 +15,12 @@ import {
   PoButtonType,
 } from '@po-ui/ng-components';
 
+import { Subscription } from 'rxjs';
+
 import { ApiService, FiltroFuncionarios } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
-import { Funcionario } from '../../core/models';
+import { salario } from '../../core/dinheiro';
+import { CadastroFuncionario, Funcionario } from '../../core/models';
 
 interface LinhaFuncionario extends Funcionario {
   funcaoDescricao: string;
@@ -28,7 +34,7 @@ const TODAS_FILIAIS = '*';
 
 @Component({
   selector: 'app-funcionarios',
-  imports: [FormsModule, PoPageModule, PoFieldModule, PoButtonModule, PoTableModule],
+  imports: [FormsModule, PoPageModule, PoFieldModule, PoButtonModule, PoTableModule, PoModalModule],
   template: `
     <po-page-default p-title="Funcionários">
       <form class="po-row pq-cartao" (ngSubmit)="buscar()">
@@ -84,6 +90,39 @@ const TODAS_FILIAIS = '*';
         />
       </section>
     </po-page-default>
+
+    <po-modal #modal p-title="Cadastro do funcionário" [p-primary-action]="fecharAcao">
+      @if (aberto(); as f) {
+        <p class="quem">
+          <strong>{{ f.nome }}</strong><br />
+          Matrícula {{ f.matricula }}, {{ f.nomeFilial || f.filial }}
+        </p>
+      }
+      @if (cadastro(); as c) {
+        <dl class="pq-ficha">
+          <div>
+            <dt>CPF</dt>
+            <dd>{{ c.cpf || 'Não informado' }}</dd>
+          </div>
+          <div>
+            <dt>Salário</dt>
+            <dd>{{ salario(c.salario, c.categoria) }}</dd>
+          </div>
+          <div class="inteiro">
+            <dt>Endereço</dt>
+            @for (linha of endereco(c); track $index) {
+              <dd>{{ linha }}</dd>
+            } @empty {
+              <dd>Não informado</dd>
+            }
+          </div>
+        </dl>
+      } @else if (falhaCadastro()) {
+        <p class="pq-erro" role="alert">Não foi possível carregar o cadastro</p>
+      } @else {
+        <p role="status">Carregando...</p>
+      }
+    </po-modal>
   `,
   styles: `
     .po-row {
@@ -97,6 +136,18 @@ const TODAS_FILIAIS = '*';
       margin: 8px 0 -32px;
       color: var(--pq-grafite);
     }
+    .quem {
+      margin: 0 0 20px;
+      line-height: 1.5;
+      color: var(--pq-grafite);
+    }
+    .quem strong {
+      color: var(--pq-musgo);
+      font-size: 1.125rem;
+    }
+    .inteiro {
+      grid-column: 1 / -1;
+    }
     .total strong {
       color: var(--pq-musgo);
     }
@@ -107,6 +158,16 @@ export class Funcionarios implements OnInit {
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+
+  @ViewChild('modal', { static: true }) modal!: PoModalComponent;
+
+  // --- Cadastro aberto ---
+  readonly salario = salario;
+  readonly aberto = signal<Funcionario | null>(null);
+  readonly cadastro = signal<CadastroFuncionario | null>(null);
+  readonly falhaCadastro = signal(false);
+  readonly fecharAcao: PoModalAction = { label: 'Fechar', action: () => this.modal.close() };
+  private consulta?: Subscription;
 
   filtro: FiltroFuncionarios = { busca: '', filial: TODAS_FILIAIS, situacao: 'ATIVO' };
   private pagina = 1;
@@ -150,16 +211,37 @@ export class Funcionarios implements OnInit {
     { property: 'admissao', label: 'Admissão', type: 'date', width: '120px' },
   ];
 
-  readonly acoesLinha: PoTableAction[] = this.auth.temPermissao('DOC_VER')
-    ? [
-        {
-          label: 'Anexos',
-          icon: 'an an-paperclip',
-          action: (f: Funcionario) =>
-            this.router.navigate(['/funcionarios', f.filial, f.matricula]),
-        },
-      ]
-    : [];
+  readonly acoesLinha: PoTableAction[] = [
+    ...(this.auth.temPermissao('FUNC_DADOS')
+      ? [
+          {
+            label: 'Ver cadastro',
+            icon: 'an an-identification-card',
+            action: (f: Funcionario) => this.abrirCadastro(f),
+          },
+        ]
+      : []),
+    ...(this.auth.temPermissao('FUNC_HOLERITE')
+      ? [
+          {
+            label: 'Holerites',
+            icon: 'an an-receipt',
+            action: (f: Funcionario) =>
+              this.router.navigate(['/funcionarios', f.filial, f.matricula, 'holerites']),
+          },
+        ]
+      : []),
+    ...(this.auth.temPermissao('DOC_VER')
+      ? [
+          {
+            label: 'Anexos',
+            icon: 'an an-paperclip',
+            action: (f: Funcionario) =>
+              this.router.navigate(['/funcionarios', f.filial, f.matricula]),
+          },
+        ]
+      : []),
+  ];
 
   ngOnInit(): void {
     this.api.filiais().subscribe({
@@ -172,6 +254,29 @@ export class Funcionarios implements OnInit {
       error: () => undefined,
     });
     this.buscar();
+  }
+
+  abrirCadastro(f: Funcionario): void {
+    this.consulta?.unsubscribe();
+    this.aberto.set(f);
+    this.cadastro.set(null);
+    this.falhaCadastro.set(false);
+    this.modal.open();
+    this.consulta = this.api.cadastro(f.filial, f.matricula).subscribe({
+      next: (c) => this.cadastro.set(c),
+      error: () => this.falhaCadastro.set(true),
+    });
+  }
+
+  endereco({ endereco: e }: CadastroFuncionario): string[] {
+    // o número pode já vir escrito junto com o logradouro
+    const numero = e.logradouro.split(/[\s,]+/).includes(e.numero) ? '' : e.numero;
+    const cep = /^\d{8}$/.test(e.cep) ? `${e.cep.slice(0, 5)}-${e.cep.slice(5)}` : e.cep;
+    return [
+      [e.logradouro, numero, e.complemento].filter(Boolean).join(', '),
+      [e.bairro, [e.municipio, e.uf].filter(Boolean).join('/')].filter(Boolean).join(', '),
+      cep && `CEP ${cep}`,
+    ].filter(Boolean);
   }
 
   buscar(): void {

@@ -1,6 +1,7 @@
 /** As mesmas de server/perfis.ts. */
 export type Permissao =
   | 'FUNC_VER'
+  | 'FUNC_DADOS'
   | 'FUNC_INCLUIR'
   | 'FUNC_ALTERAR'
   | 'FUNC_HOLERITE'
@@ -74,6 +75,71 @@ export interface Funcionario {
   centroCusto: CodigoDescricao;
   funcao: CodigoDescricao;
   departamento: CodigoDescricao;
+}
+
+/** Mensalista (M), horista (H), diarista (D)...: diz a que o salário se refere. */
+export type CategoriaFuncional = string;
+
+export interface CadastroFuncionario {
+  filial: string;
+  matricula: string;
+  nome: string;
+  cpf: string;
+  endereco: {
+    logradouro: string;
+    numero: string;
+    complemento: string;
+    bairro: string;
+    municipio: string;
+    uf: string;
+    cep: string;
+  };
+  salario: number;
+  categoria: CategoriaFuncional;
+}
+
+/** Um pagamento da folha fechada. */
+export interface ResumoHolerite {
+  /** AAAAMM */
+  competencia: string;
+  semana: string;
+  /** Roteiro de cálculo: FOL, ADI, 131... */
+  roteiro: CodigoDescricao;
+  pagamento: string;
+  proventos: number;
+  descontos: number;
+  liquido: number;
+}
+
+export interface VerbaHolerite extends CodigoDescricao {
+  referencia: number;
+  valor: number;
+}
+
+export interface Holerite {
+  empresa: string;
+  cnpj: string;
+  filial: string;
+  matricula: string;
+  nome: string;
+  admissao: string;
+  centroCusto: CodigoDescricao;
+  funcao: string;
+  salario: number;
+  categoria: CategoriaFuncional;
+  banco: string;
+  conta: string;
+  /** AAAAMM */
+  competencia: string;
+  semana: string;
+  roteiro: CodigoDescricao;
+  pagamento: string;
+  proventos: VerbaHolerite[];
+  descontos: VerbaHolerite[];
+  bases: VerbaHolerite[];
+  totalProventos: number;
+  totalDescontos: number;
+  liquido: number;
 }
 
 export interface TipoDocumento {
@@ -208,9 +274,10 @@ export interface UsuarioForm {
 
 export const NOMES_PERMISSAO: Record<Permissao, string> = {
   FUNC_VER: 'Ver funcionários',
+  FUNC_DADOS: 'Ver cadastro (CPF, endereço e salário)',
   FUNC_INCLUIR: 'Incluir funcionário',
   FUNC_ALTERAR: 'Alterar funcionário',
-  FUNC_HOLERITE: 'Imprimir holerite',
+  FUNC_HOLERITE: 'Ver e imprimir holerite',
   DOC_VER: 'Ver anexos',
   DOC_SENS: 'Ver anexos sensíveis (saúde, advertências)',
   DOC_ANEXAR: 'Incluir anexo',

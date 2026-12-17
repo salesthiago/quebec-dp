@@ -11,6 +11,7 @@ import { sql } from './db.js';
 /** Permissões que a tela de perfis oferece. */
 const PERMISSOES_DE_PERFIL = [
   'FUNC_VER',
+  'FUNC_DADOS',
   'FUNC_INCLUIR',
   'FUNC_ALTERAR',
   'FUNC_HOLERITE',
@@ -42,6 +43,7 @@ export const PERFIL_ADM: Perfil = {
 
 /** O que cada permissão precisa para funcionar (a tela marca junto). */
 const REQUER: Partial<Record<Permissao, Permissao[]>> = {
+  FUNC_DADOS: ['FUNC_VER'],
   FUNC_INCLUIR: ['FUNC_VER'],
   FUNC_ALTERAR: ['FUNC_VER'],
   FUNC_HOLERITE: ['FUNC_VER'],
