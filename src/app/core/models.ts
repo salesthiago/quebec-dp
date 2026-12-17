@@ -63,18 +63,19 @@ export interface CodigoDescricao {
   descricao: string;
 }
 
+/** Sem FUNC_VER (só anexos), vêm apenas filial, matrícula, nome e situação. */
 export interface Funcionario {
   filial: string;
   nomeFilial: string;
   matricula: string;
   nome: string;
-  cpf: string;
-  admissao: string;
-  demissao: string;
   situacao: CodigoDescricao;
-  centroCusto: CodigoDescricao;
-  funcao: CodigoDescricao;
-  departamento: CodigoDescricao;
+  cpf?: string;
+  admissao?: string;
+  demissao?: string;
+  centroCusto?: CodigoDescricao;
+  funcao?: CodigoDescricao;
+  departamento?: CodigoDescricao;
 }
 
 /** Mensalista (M), horista (H), diarista (D)...: diz a que o salário se refere. */
@@ -273,7 +274,7 @@ export interface UsuarioForm {
 }
 
 export const NOMES_PERMISSAO: Record<Permissao, string> = {
-  FUNC_VER: 'Ver funcionários',
+  FUNC_VER: 'Ver dados funcionais (função, centro de custo, admissão)',
   FUNC_DADOS: 'Ver cadastro (CPF, endereço e salário)',
   FUNC_INCLUIR: 'Incluir funcionário',
   FUNC_ALTERAR: 'Alterar funcionário',

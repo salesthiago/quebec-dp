@@ -205,10 +205,15 @@ export class Funcionarios implements OnInit {
         { value: 'Demitido', label: 'Demitido', color: '#f9e0dd', textColor: '#8a231b' },
       ],
     },
-    { property: 'cpf', label: 'CPF', width: '140px' },
-    { property: 'funcaoDescricao', label: 'Função' },
-    { property: 'centroCustoDescricao', label: 'Centro de custo' },
-    { property: 'admissao', label: 'Admissão', type: 'date', width: '120px' },
+    // quem só cuida dos anexos não recebe estes dados do servidor
+    ...(this.auth.temPermissao('FUNC_VER')
+      ? [
+          { property: 'cpf', label: 'CPF', width: '140px' },
+          { property: 'funcaoDescricao', label: 'Função' },
+          { property: 'centroCustoDescricao', label: 'Centro de custo' },
+          { property: 'admissao', label: 'Admissão', type: 'date', width: '120px' },
+        ]
+      : []),
   ];
 
   readonly acoesLinha: PoTableAction[] = [

@@ -56,9 +56,8 @@ const REQUER: Partial<Record<Permissao, Permissao[]>> = {
   FUNC_INCLUIR: ['FUNC_VER'],
   FUNC_ALTERAR: ['FUNC_VER'],
   FUNC_HOLERITE: ['FUNC_VER'],
-  DOC_VER: ['FUNC_VER'],
-  DOC_SENS: ['FUNC_VER', 'DOC_VER'],
-  DOC_ANEXAR: ['FUNC_VER', 'DOC_VER'],
+  DOC_SENS: ['DOC_VER'],
+  DOC_ANEXAR: ['DOC_VER'],
 };
 
 /** Perfis de acesso (só o ADM). */

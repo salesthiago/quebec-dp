@@ -36,7 +36,7 @@ Navegador ──(X-Portal-Token)──▶ backend do portal ──(Basic usuári
 | GET / POST / PUT | `perfis`                                                       | `ADM_USUARIOS`                | não                                                                                                  |
 | GET / POST / PUT | `usuarios`                                                     | `ADM_USUARIOS`                | não                                                                                                  |
 | GET              | `filiais`                                                      | logado                        | sim; o backend filtra as filiais do usuário                                                          |
-| GET              | `funcionarios`                                                 | `FUNC_VER`                    | sim; o backend restringe o filtro `filial`                                                           |
+| GET              | `funcionarios`                                                 | `FUNC_VER` ou `DOC_VER`       | sim; restringe o filtro `filial`. Sem `FUNC_VER`, devolve só filial, matrícula, nome e situação      |
 | GET              | `funcionario` (CPF, endereço e salário)                        | `FUNC_DADOS`                  | sim; confere a filial                                                                                |
 | GET              | `holerites`, `holerite`                                        | `FUNC_HOLERITE`               | sim; confere a filial                                                                                |
 | GET              | `tiposDocumento`                                               | logado                        | sim                                                                                                  |
@@ -63,17 +63,17 @@ A tabela `portal_solicitacao` guarda quem criou cada SC pelo portal. É ela que 
 
 ## Telas
 
-| Rota                                            | Quem vê                                              |
-| ----------------------------------------------- | ---------------------------------------------------- |
-| `/login`, `/trocar-senha`                       | todos / logado                                       |
-| `/` (início)                                    | logado                                               |
-| `/funcionarios`                                 | `FUNC_VER`; a ação "Ver cadastro" exige `FUNC_DADOS` |
-| `/funcionarios/:filial/:matricula` (documentos) | `DOC_VER`; anexar exige `DOC_ANEXAR`                 |
-| `/funcionarios/:filial/:matricula/holerites`    | `FUNC_HOLERITE`                                      |
-| `/solicitacao-compra`                           | `SC_INCLUIR`                                         |
-| `/solicitacoes-compra` (acompanhamento)         | `SC_VER` ou `SC_VER_PROPRIAS`                        |
-| `/usuarios` (cadastro de usuários)              | `ADM_USUARIOS`                                       |
-| `/usuarios/perfis`                              | `ADM_USUARIOS`                                       |
+| Rota                                            | Quem vê                                                                     |
+| ----------------------------------------------- | --------------------------------------------------------------------------- |
+| `/login`, `/trocar-senha`                       | todos / logado                                                              |
+| `/` (início)                                    | logado                                                                      |
+| `/funcionarios`                                 | `FUNC_VER` ou `DOC_VER` (lista reduzida); "Ver cadastro" exige `FUNC_DADOS` |
+| `/funcionarios/:filial/:matricula` (documentos) | `DOC_VER`; anexar exige `DOC_ANEXAR`                                        |
+| `/funcionarios/:filial/:matricula/holerites`    | `FUNC_HOLERITE`                                                             |
+| `/solicitacao-compra`                           | `SC_INCLUIR`                                                                |
+| `/solicitacoes-compra` (acompanhamento)         | `SC_VER` ou `SC_VER_PROPRIAS`                                               |
+| `/usuarios` (cadastro de usuários)              | `ADM_USUARIOS`                                                              |
+| `/usuarios/perfis`                              | `ADM_USUARIOS`                                                              |
 
 O menu esconde o que o perfil não pode acessar, mas quem barra de verdade é o backend.
 Para incluir um módulo novo, a rota vai em `src/app/app.routes.ts` (com `permissaoGuard`), o item de menu em `src/app/layout/shell.ts`, e a rota do backend em `server/app.ts`.

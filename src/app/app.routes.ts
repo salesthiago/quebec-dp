@@ -25,7 +25,7 @@ export const routes: Routes = [
       },
       {
         path: 'funcionarios',
-        canActivate: [permissaoGuard('FUNC_VER')],
+        canActivate: [permissaoGuard('FUNC_VER', 'DOC_VER')],
         loadComponent: () =>
           import('./pages/funcionarios/funcionarios').then((m) => m.Funcionarios),
       },

@@ -51,7 +51,7 @@ export class Shell {
       icon: 'an an-identification-card',
       shortLabel: 'Func.',
       link: '/funcionarios',
-      permissoes: ['FUNC_VER'],
+      permissoes: ['FUNC_VER', 'DOC_VER'],
     },
     {
       label: 'Compras',

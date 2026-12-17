@@ -52,18 +52,20 @@ const DIAS_AVISO = 30;
             <dd>{{ filial() }} {{ funcionario()?.nomeFilial }}</dd>
           </div>
           @if (funcionario(); as f) {
-            <div>
-              <dt>Função</dt>
-              <dd>{{ f.funcao.descricao || '-' }}</dd>
-            </div>
-            <div>
-              <dt>Centro de custo</dt>
-              <dd>{{ f.centroCusto.descricao || '-' }}</dd>
-            </div>
-            <div>
-              <dt>Admissão</dt>
-              <dd>{{ (f.admissao | date: 'dd/MM/yyyy') || '-' }}</dd>
-            </div>
+            @if (verFicha) {
+              <div>
+                <dt>Função</dt>
+                <dd>{{ f.funcao?.descricao || '-' }}</dd>
+              </div>
+              <div>
+                <dt>Centro de custo</dt>
+                <dd>{{ f.centroCusto?.descricao || '-' }}</dd>
+              </div>
+              <div>
+                <dt>Admissão</dt>
+                <dd>{{ (f.admissao | date: 'dd/MM/yyyy') || '-' }}</dd>
+              </div>
+            }
             <div>
               <dt>Situação</dt>
               <dd>{{ f.situacao.descricao === 'Ferias' ? 'Férias' : f.situacao.descricao }}</dd>
@@ -217,6 +219,7 @@ export class Documentos implements OnInit {
 
   @ViewChild('modal', { static: true }) modal!: PoModalComponent;
 
+  readonly verFicha = this.auth.temPermissao('FUNC_VER');
   readonly funcionario = signal<Funcionario | null>(null);
   readonly documentos = signal<Documento[]>([]);
   readonly tipos = signal<TipoDocumento[]>([]);

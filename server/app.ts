@@ -571,9 +571,23 @@ async function filiais(ctx: Contexto): Promise<Response> {
   return json(200, { items, hasNext: false });
 }
 
+/**
+ * Lista de funcionários. Quem só cuida dos anexos (DOC_VER sem FUNC_VER) recebe o
+ * mínimo para achar a pessoa: filial, matrícula, nome e situação.
+ */
 async function funcionarios(ctx: Contexto): Promise<Response> {
-  const u = await sessao(ctx, false, 'FUNC_VER');
+  const u = await sessao(ctx, false);
+  const completo = u.permissoes.includes('FUNC_VER');
+  if (!completo && !u.permissoes.includes('DOC_VER')) {
+    throw new ErroHttp(403, 'Seu perfil não tem permissão para esta operação');
+  }
   const query = new URLSearchParams(ctx.url.searchParams);
+  // filtrar por um dado que a pessoa não vê também o revelaria
+  if (!completo) {
+    for (const p of [...query.keys()]) {
+      if (!['filial', 'busca', 'situacao', 'page', 'pageSize'].includes(p)) query.delete(p);
+    }
+  }
 
   if (!u.todas_filiais) {
     const pedidas = (query.get('filial') ?? '')
@@ -587,9 +601,20 @@ async function funcionarios(ctx: Contexto): Promise<Response> {
     query.set('filial', liberadas.join(','));
   }
 
-  return repassar(
-    await chamarProtheus('GET', 'funcionarios', { query, usuario: u.login, ip: ctx.ip }),
-  );
+  const r = await chamarProtheus('GET', 'funcionarios', { query, usuario: u.login, ip: ctx.ip });
+  if (completo || r.status !== 200) return repassar(r);
+
+  const dados = JSON.parse(new TextDecoder().decode(r.corpo)) as {
+    items: Record<string, unknown>[];
+  };
+  const items = dados.items.map(({ filial, nomeFilial, matricula, nome, situacao }) => ({
+    filial,
+    nomeFilial,
+    matricula,
+    nome,
+    situacao,
+  }));
+  return json(200, { ...dados, items });
 }
 
 /** CPF, endereço e salário. Quem viu o cadastro de quem fica na auditoria (LGPD). */

@@ -133,9 +133,9 @@ export class Inicio {
     {
       titulo: 'Funcionários',
       icone: 'an an-identification-card',
-      texto: 'Busca de funcionários por nome, matrícula, CPF e filial.',
+      texto: 'Busca de funcionários por nome, matrícula e filial.',
       link: '/funcionarios',
-      permissoes: ['FUNC_VER'],
+      permissoes: ['FUNC_VER', 'DOC_VER'],
     },
     {
       titulo: 'Solicitação de compra',
